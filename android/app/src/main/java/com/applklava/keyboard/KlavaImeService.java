@@ -50,7 +50,7 @@ public class KlavaImeService extends InputMethodService implements KlavaKeyboard
     public String currentWordPrefix() {
         InputConnection ic = getCurrentInputConnection();
         if (ic == null) return "";
-        CharSequence before = ic.getTextBeforeCursor(48, 0);
+        CharSequence before = ic.getTextBeforeCursor(64, 0);
         if (before == null || before.length() == 0) return "";
         String s = before.toString();
         int i = s.length() - 1;
@@ -66,6 +66,47 @@ public class KlavaImeService extends InputMethodService implements KlavaKeyboard
     }
 
     @Override
+    public String sentenceBeforeCursor() {
+        InputConnection ic = getCurrentInputConnection();
+        if (ic == null) return "";
+        // Enough context for full-sentence aware replacement.
+        CharSequence before = ic.getTextBeforeCursor(240, 0);
+        if (before == null || before.length() == 0) return "";
+        String s = before.toString();
+        // Prefer current sentence (after .!? or newline).
+        int cut = -1;
+        for (int i = s.length() - 1; i >= 0; i--) {
+            char c = s.charAt(i);
+            if (c == '.' || c == '!' || c == '?' || c == '\n') {
+                cut = i;
+                break;
+            }
+        }
+        if (cut >= 0 && cut + 1 < s.length()) {
+            return s.substring(cut + 1).trim();
+        }
+        return s;
+    }
+
+    @Override
+    public void replaceCurrentWord(String word) {
+        if (word == null || word.isEmpty()) return;
+        InputConnection ic = getCurrentInputConnection();
+        if (ic == null) return;
+        String prefix = currentWordPrefix();
+        ic.beginBatchEdit();
+        try {
+            if (prefix.length() > 0) {
+                ic.deleteSurroundingText(prefix.length(), 0);
+            }
+            ic.commitText(word + " ", 1);
+        } finally {
+            ic.endBatchEdit();
+        }
+        if (keyboardView != null) keyboardView.refreshSuggestions();
+    }
+
+    @Override
     public void onDeleteAll() {
         InputConnection ic = getCurrentInputConnection();
         if (ic == null) return;
@@ -75,7 +116,6 @@ public class KlavaImeService extends InputMethodService implements KlavaKeyboard
             if (selected != null && selected.length() > 0) {
                 ic.commitText("", 1);
             }
-            // Prefer wiping the whole field when possible.
             ExtractedText et = ic.getExtractedText(new ExtractedTextRequest(), 0);
             if (et != null && et.text != null) {
                 ic.setSelection(0, et.text.length());
@@ -132,6 +172,7 @@ public class KlavaImeService extends InputMethodService implements KlavaKeyboard
 
     @Override
     public void onSwitchToSystem() {
+        // Kept for compatibility; «Обыч.» no longer switches IME.
         boolean switched = false;
         try {
             switched = switchToPreviousInputMethod();

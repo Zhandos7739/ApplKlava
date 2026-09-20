@@ -27,7 +27,8 @@ import java.util.Map;
 
 /**
  * Compact soft keyboard: Nano dynamic zones, space-swipe language switch (RU/EN),
- * slang dictionary suggestions. No zone-ring overlays.
+ * sentence-aware dictionary suggestions. No zone-ring overlays.
+ * Hold «Обыч.» to freeze zone radius (does not switch system IME).
  */
 public class KlavaKeyboardView extends View {
 
@@ -37,6 +38,10 @@ public class KlavaKeyboardView extends View {
         void onOpenSettings();
         /** Current composing word prefix before cursor (letters only). */
         String currentWordPrefix();
+        /** Full sentence (or recent text) before cursor for context-aware replace. */
+        String sentenceBeforeCursor();
+        /** Replace current word with suggestion (sees full sentence context). */
+        void replaceCurrentWord(String word);
         /** Wipe all text in the focused field. */
         void onDeleteAll();
     }
@@ -141,6 +146,11 @@ public class KlavaKeyboardView extends View {
     private float keyboardH;
     private int navInsetPx;
 
+    /** While holding «Обыч.» — zone radius stays fixed (no speed expansion / soft swap). */
+    private boolean zoneFrozen;
+    private boolean normalBtnTracking;
+    private boolean normalBtnDidHold;
+
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean backspaceTracking;
     private boolean backspaceDidFull;
@@ -152,6 +162,18 @@ public class KlavaKeyboardView extends View {
             // keep pressed look briefly, then clear
             scheduleFlashClear(1800);
             refreshSuggestions();
+            invalidate();
+        }
+    };
+    private final Runnable normalHold = new Runnable() {
+        @Override public void run() {
+            if (!normalBtnTracking) return;
+            normalBtnDidHold = true;
+            // Toggle sticky freeze: hold again (or tap) to clear.
+            zoneFrozen = !zoneFrozen;
+            langToast = zoneFrozen ? "Зона фикс." : "Зона динамо";
+            langToastUntil = SystemClock.uptimeMillis() + 800;
+            scheduleFlashClear(800);
             invalidate();
         }
     };
@@ -371,11 +393,12 @@ public class KlavaKeyboardView extends View {
 
     public void refreshSuggestions() {
         String prefix = listener != null ? safe(listener.currentWordPrefix()) : "";
+        String sentence = listener != null ? safe(listener.sentenceBeforeCursor()) : "";
         suggestWords.clear();
         // fewer chips — room for top «Обыч.» button
         int limit = page == 0 ? 3 : 0;
         if (limit > 0) {
-            suggestWords.addAll(dict.suggestions(prefix, english, limit));
+            suggestWords.addAll(dict.suggestions(prefix, sentence, english, limit));
         }
         layoutSuggestionHits();
         invalidate();
@@ -410,12 +433,12 @@ public class KlavaKeyboardView extends View {
         canvas.drawRect(0, 0, getWidth(), getHeight(), bgPaint);
         long now = SystemClock.uptimeMillis();
 
-        // Top «Обыч.» → system keyboard
-        boolean sysPress = systemBtnPressed;
+        // Top «Обыч.» — hold to freeze zone radius (not system IME switch)
+        boolean sysPress = systemBtnPressed || zoneFrozen;
         canvas.drawRoundRect(systemBtn, dp(8), dp(8), sysPress ? keyPressPaint : chipPaint);
         chipTextPaint.setTextSize(dp(12));
         float sysTy = systemBtn.centerY() - (chipTextPaint.descent() + chipTextPaint.ascent()) / 2f;
-        canvas.drawText("Обыч.", systemBtn.centerX(), sysTy, chipTextPaint);
+        canvas.drawText(zoneFrozen ? "Фикс." : "Обыч.", systemBtn.centerX(), sysTy, chipTextPaint);
 
         // Suggestion chips
         chipTextPaint.setTextSize(dp(13));
@@ -492,11 +515,17 @@ public class KlavaKeyboardView extends View {
                 backspaceTracking = false;
                 backspaceDidFull = false;
                 systemBtnPressed = false;
+                normalBtnTracking = false;
+                normalBtnDidHold = false;
                 handler.removeCallbacks(backspaceLongPress);
+                handler.removeCallbacks(normalHold);
 
                 if (systemBtn.contains(downX, downY)) {
                     systemBtnPressed = true;
+                    normalBtnTracking = true;
                     pressedKey = null;
+                    // Hold ~280ms → freeze zone radius (no IME switch).
+                    handler.postDelayed(normalHold, 280);
                     invalidate();
                     return true;
                 }
@@ -549,6 +578,17 @@ public class KlavaKeyboardView extends View {
                     return true;
                 }
 
+                if (normalBtnTracking) {
+                    if (!systemBtn.contains(x, y)) {
+                        handler.removeCallbacks(normalHold);
+                        normalBtnTracking = false;
+                        systemBtnPressed = false;
+                        // If hold already fired, sticky freeze state is kept.
+                        invalidate();
+                    }
+                    return true;
+                }
+
                 Key under = hardHit(x, y);
                 if (under != pressedKey) {
                     pressedKey = under;
@@ -574,11 +614,23 @@ public class KlavaKeyboardView extends View {
                 activePointerId = MotionEvent.INVALID_POINTER_ID;
                 pressedKey = null;
                 handler.removeCallbacks(backspaceLongPress);
+                handler.removeCallbacks(normalHold);
 
-                if (systemBtnPressed) {
+                if (systemBtnPressed || normalBtnTracking) {
+                    boolean didHold = normalBtnDidHold;
                     systemBtnPressed = false;
-                    if (systemBtn.contains(x, y) || systemBtn.contains(downX, downY)) {
-                        if (listener != null) listener.onSwitchToSystem();
+                    normalBtnTracking = false;
+                    normalBtnDidHold = false;
+                    // Short tap: do NOT switch to system keyboard.
+                    // Hold toggles sticky radius freeze (label → «Фикс.»).
+                    if (didHold) {
+                        // freeze state already toggled in normalHold
+                    } else if (zoneFrozen) {
+                        // tap while frozen → unfreeze
+                        zoneFrozen = false;
+                        langToast = "Зона динамо";
+                        langToastUntil = SystemClock.uptimeMillis() + 700;
+                        scheduleFlashClear(700);
                     }
                     invalidate();
                     return true;
@@ -631,7 +683,11 @@ public class KlavaKeyboardView extends View {
                 backspaceTracking = false;
                 backspaceDidFull = false;
                 systemBtnPressed = false;
+                normalBtnTracking = false;
+                normalBtnDidHold = false;
+                // keep zoneFrozen sticky across cancel of other gestures
                 handler.removeCallbacks(backspaceLongPress);
+                handler.removeCallbacks(normalHold);
                 scheduleFlashClear(0);
                 invalidate();
                 return true;
@@ -649,13 +705,8 @@ public class KlavaKeyboardView extends View {
 
     private void commitSuggestion(String word) {
         if (listener == null || word == null) return;
-        String prefix = safe(listener.currentWordPrefix());
-        // delete prefix letters then commit full word + space
-        for (int i = 0; i < prefix.length(); i++) {
-            listener.onKey("⌫");
-        }
-        listener.onKey(word);
-        listener.onKey(" ");
+        // Replace current word using full-sentence-aware suggestion.
+        listener.replaceCurrentWord(word);
         if (shift && !caps) shift = false;
         refreshSuggestions();
     }
@@ -676,6 +727,7 @@ public class KlavaKeyboardView extends View {
     private void commitAt(float x, float y) {
         long now = SystemClock.uptimeMillis();
         float speed = 0f;
+        boolean firstTap = !hasLast;
         if (hasLast) {
             float dt = Math.max(1f, now - lastT);
             speed = (float) Math.hypot(x - lastX, y - lastY) / dt;
@@ -686,7 +738,7 @@ public class KlavaKeyboardView extends View {
         hasLast = true;
 
         Key hit = hardHit(x, y);
-        Pick pick = smartPick(x, y, speed, hit);
+        Pick pick = smartPick(x, y, speed, hit, firstTap);
         Key chose = pick.chose;
         if (chose == null) {
             invalidate();
@@ -764,11 +816,15 @@ public class KlavaKeyboardView extends View {
         return best;
     }
 
-    private Pick smartPick(float x, float y, float speed, Key hard) {
-        float speedBoost = 1f + Math.min(2.5f, speed * 18f) * speedForgive;
-        float zoneMul = zoneWidth * speedBoost;
-        float cx = x - biasX;
-        float cy = y - biasY;
+    private Pick smartPick(float x, float y, float speed, Key hard, boolean firstTap) {
+        float speedBoost = zoneFrozen ? 1f : (1f + Math.min(2.5f, speed * 18f) * speedForgive);
+        // First tap / frozen «Обыч.» → keep radius tight so letter doesn't jump to a neighbor.
+        float zoneMul = zoneFrozen ? 1f : (zoneWidth * speedBoost);
+        if (firstTap && !zoneFrozen) {
+            zoneMul = Math.min(zoneMul, 1.05f);
+        }
+        float cx = x - (firstTap || zoneFrozen ? 0f : biasX);
+        float cy = y - (firstTap || zoneFrozen ? 0f : biasY);
 
         if (hard != null && ("⌫".equals(hard.label) || "↵".equals(hard.label)
                 || "␣".equals(hard.label) || "⇧".equals(hard.label)
@@ -787,11 +843,27 @@ public class KlavaKeyboardView extends View {
             return p;
         }
 
+        // Finger clearly inside a key → trust geometry (fixes first-click letter swap).
+        // Soft zone may only override when finger is near edge / between keys.
+        if (hard != null && hard.bounds.contains(x, y)) {
+            float insetX = hard.halfW * 0.22f;
+            float insetY = hard.halfH * 0.22f;
+            boolean deepInside = x >= hard.bounds.left + insetX && x <= hard.bounds.right - insetX
+                    && y >= hard.bounds.top + insetY && y <= hard.bounds.bottom - insetY;
+            if (zoneFrozen || firstTap || deepInside) {
+                Pick p = new Pick();
+                p.chose = hard;
+                p.zoneMul = zoneMul;
+                return p;
+            }
+        }
+
         String prefix = listener != null ? safe(listener.currentWordPrefix()) : "";
         Map<String, Float> freq = english ? FREQ_EN : FREQ_RU;
 
         Key best = null;
         float bestScore = -Float.MAX_VALUE;
+        float hardScore = -Float.MAX_VALUE;
         for (Key k : keys) {
             if ("⌫".equals(k.label) || "↵".equals(k.label) || "␣".equals(k.label)
                     || "⇧".equals(k.label) || "123".equals(k.label) || "ABC".equals(k.label)
@@ -803,20 +875,32 @@ public class KlavaKeyboardView extends View {
             if (nd2 > 2.8f) continue;
 
             float base = freq.containsKey(k.label) ? freq.get(k.label) : 0.05f;
+            // Tone down frequency bias so rare letters aren't stolen on near-misses.
+            float freqPow = zoneFrozen ? 0f : (firstTap ? freqWeight * 0.25f : freqWeight);
             float slangBoost = 0f;
-            if (k.label.length() == 1) {
+            if (!zoneFrozen && k.label.length() == 1) {
                 char ch = k.label.charAt(0);
                 slangBoost = 0.15f * dict.letterBoost(ch, english)
                         + 0.55f * dict.nextLetterBoost(prefix, ch, english);
             }
-            float score = (float) ((Math.pow(base, freqWeight) + slangBoost) / (nd2 + 0.08f));
+            float score = (float) ((Math.pow(base, Math.max(0.01f, freqPow)) + slangBoost) / (nd2 + 0.08f));
+            if (hard != null && k == hard) hardScore = score;
             if (score > bestScore) {
                 bestScore = score;
                 best = k;
             }
         }
+
+        // Prefer geometric key unless another candidate is clearly better.
+        Key chose = best != null ? best : hard;
+        if (hard != null && chose != null && chose != hard && hardScore > 0f) {
+            if (bestScore < hardScore * 1.35f) {
+                chose = hard;
+            }
+        }
+
         Pick p = new Pick();
-        p.chose = best != null ? best : hard;
+        p.chose = chose;
         p.zoneMul = zoneMul;
         return p;
     }

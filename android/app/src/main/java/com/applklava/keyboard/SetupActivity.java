@@ -100,7 +100,7 @@ public class SetupActivity extends AppCompatActivity {
         } else if (!selected) {
             statusText.setText("Клавиатура включена. Нажми «Выбрать ApplKlava» и укажи её.");
         } else {
-            statusText.setText("Готово: ApplKlava — текущая клавиатура.\nКнопка «Обычная» на клаве вернёт системную.");
+            statusText.setText("Готово: ApplKlava — текущая клавиатура.\nЗажми «Обыч.» — фикс. радиус зоны (не системная клава).");
         }
     }
 }
