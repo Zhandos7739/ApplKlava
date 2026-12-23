@@ -5,6 +5,7 @@ import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
+import android.graphics.Typeface;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -102,18 +103,28 @@ public class KlavaKeyboardView extends View {
     private final List<Key> keys = new ArrayList<>();
     private final List<RectF> suggestHit = new ArrayList<>();
     private final List<String> suggestWords = new ArrayList<>();
+    private final List<Integer> suggestKinds = new ArrayList<>();
     private final WordDictionary dict = new WordDictionary();
     private final RectF systemBtn = new RectF();
     private boolean systemBtnPressed;
 
     private final Paint keyPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint keyPressPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint specialKeyPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint enterKeyPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint spaceKeyPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint shiftOnPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint specialPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint barPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint dividerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint chipPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint chipTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint typedTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint correctTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint langToastPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint hintPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     private Listener listener;
     private SharedPreferences prefs;
@@ -205,23 +216,44 @@ public class KlavaKeyboardView extends View {
         prefs = context.getSharedPreferences("applklava", Context.MODE_PRIVATE);
         loadPrefs();
 
-        bgPaint.setColor(0xFF0B1420);
-        keyPaint.setColor(0xFF1A2A42);
-        keyPressPaint.setColor(0xFF2E4A72);
-        textPaint.setColor(0xFFE8F1FF);
+        Typeface sans = Typeface.create("sans-serif", Typeface.NORMAL);
+        Typeface sansMed = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+
+        bgPaint.setColor(0xFF1C1C1E);
+        barPaint.setColor(0xFF1C1C1E);
+        keyPaint.setColor(0xFF3A3A3C);
+        keyPressPaint.setColor(0xFF636366);
+        specialKeyPaint.setColor(0xFF2C2C2E);
+        enterKeyPaint.setColor(0xFF3D4C63);
+        spaceKeyPaint.setColor(0xFF3A3A3C);
+        shiftOnPaint.setColor(0xFFD0D0D2);
+        dividerPaint.setColor(0xFF3A3A3C);
+        dividerPaint.setStrokeWidth(dp(1));
+
+        textPaint.setColor(0xFFF2F2F7);
         textPaint.setTextAlign(Paint.Align.CENTER);
-        textPaint.setFakeBoldText(true);
-        specialPaint.setColor(0xFF8AA0BD);
+        textPaint.setTypeface(sans);
+        specialPaint.setColor(0xFFE5E5EA);
         specialPaint.setTextAlign(Paint.Align.CENTER);
-        specialPaint.setFakeBoldText(true);
-        chipPaint.setColor(0xFF16253B);
-        chipTextPaint.setColor(0xFFE8F1FF);
+        specialPaint.setTypeface(sansMed);
+        hintPaint.setColor(0xFFAEAEB2);
+        hintPaint.setTextAlign(Paint.Align.CENTER);
+        hintPaint.setTypeface(sans);
+        chipPaint.setColor(0xFF2C2C2E);
+        chipTextPaint.setColor(0xFFF2F2F7);
         chipTextPaint.setTextAlign(Paint.Align.CENTER);
-        chipTextPaint.setFakeBoldText(true);
-        langToastPaint.setColor(0xEE3DD6C6);
+        chipTextPaint.setTypeface(sans);
+        typedTextPaint.setColor(0xFFD1D1D6);
+        typedTextPaint.setTextAlign(Paint.Align.CENTER);
+        typedTextPaint.setTypeface(sans);
+        typedTextPaint.setUnderlineText(true);
+        correctTextPaint.setColor(0xFFFFFFFF);
+        correctTextPaint.setTextAlign(Paint.Align.CENTER);
+        correctTextPaint.setTypeface(sansMed);
+        langToastPaint.setColor(0xFFF2F2F7);
         langToastPaint.setTextAlign(Paint.Align.CENTER);
-        langToastPaint.setFakeBoldText(true);
-        langToastPaint.setTextSize(dp(16));
+        langToastPaint.setTypeface(sansMed);
+        langToastPaint.setTextSize(dp(15));
 
         setClickable(true);
         setFocusable(false);
@@ -304,7 +336,7 @@ public class KlavaKeyboardView extends View {
         int minH = (int) dp(190);
         int maxH = (int) dp(236);
         int content = Math.max(minH, Math.min(maxH, target));
-        suggestH = dp(34);
+        suggestH = dp(40);
         keyboardH = content - suggestH;
         int h = content + navPad();
         setMeasuredDimension(w, h);
@@ -313,7 +345,7 @@ public class KlavaKeyboardView extends View {
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
-        suggestH = dp(34);
+        suggestH = dp(40);
         int nav = navPad();
         keyboardH = Math.max(dp(140), h - suggestH - nav);
         layoutKeys(w, (int) keyboardH);
@@ -343,9 +375,9 @@ public class KlavaKeyboardView extends View {
     private void layoutKeys(int w, int h) {
         keys.clear();
         String[][] layout = currentLayout();
-        float pad = dp(4);
-        float gap = dp(3.5f);
-        float topPad = dp(4);
+        float pad = dp(5);
+        float gap = dp(5);
+        float topPad = dp(6);
         float rowH = (h - topPad - pad - gap * (layout.length - 1)) / (float) layout.length;
 
         for (int r = 0; r < layout.length; r++) {
@@ -356,8 +388,13 @@ public class KlavaKeyboardView extends View {
                 weights[i] = weightFor(row[i]);
                 total += weights[i];
             }
-            float x = pad;
-            float usable = w - pad * 2 - gap * (row.length - 1);
+            float inset = 0f;
+            // Classic QWERTY: home row is slightly inset.
+            if (page == 0 && english && r == 1) {
+                inset = dp(14);
+            }
+            float x = pad + inset;
+            float usable = w - (pad + inset) * 2 - gap * (row.length - 1);
             float y = suggestH + topPad + r * (rowH + gap);
             for (int i = 0; i < row.length; i++) {
                 float kw = usable * (weights[i] / total);
@@ -376,17 +413,17 @@ public class KlavaKeyboardView extends View {
 
     private float weightFor(String label) {
         switch (label) {
-            case "␣": return 5.4f;
+            case "␣": return 4.6f;
             case "⌫":
             case "↵":
-            case "⇧": return 1.4f;
+            case "⇧": return 1.45f;
             case "123":
             case "ABC":
-            case "#+=": return 1.7f;
+            case "#+=": return 1.55f;
             case ",":
             case ".":
             case "<":
-            case ">": return 1.05f;
+            case ">": return 1.0f;
             default: return 1f;
         }
     }
@@ -395,10 +432,13 @@ public class KlavaKeyboardView extends View {
         String prefix = listener != null ? safe(listener.currentWordPrefix()) : "";
         String sentence = listener != null ? safe(listener.sentenceBeforeCursor()) : "";
         suggestWords.clear();
-        // fewer chips — room for top «Обыч.» button
+        suggestKinds.clear();
         int limit = page == 0 ? 3 : 0;
         if (limit > 0) {
-            suggestWords.addAll(dict.suggestions(prefix, sentence, english, limit));
+            for (WordDictionary.Suggestion s : dict.suggestDetailed(prefix, sentence, english, limit)) {
+                suggestWords.add(s.word);
+                suggestKinds.add(s.kind);
+            }
         }
         layoutSuggestionHits();
         invalidate();
@@ -411,19 +451,18 @@ public class KlavaKeyboardView extends View {
     private void layoutSuggestionHits() {
         suggestHit.clear();
         if (getWidth() <= 0) return;
-        float pad = dp(4);
-        float gap = dp(4);
-        float top = dp(4);
-        float h = suggestH - dp(8);
-        float sysW = dp(72);
+        float pad = dp(6);
+        float top = dp(5);
+        float h = suggestH - dp(10);
+        float sysW = dp(58);
         systemBtn.set(pad, top, pad + sysW, top + h);
 
-        float left = systemBtn.right + gap;
+        float left = systemBtn.right + dp(4);
         if (suggestWords.isEmpty()) return;
-        float usable = getWidth() - left - pad - gap * (suggestWords.size() - 1);
+        float usable = getWidth() - left - pad;
         float chipW = usable / suggestWords.size();
         for (int i = 0; i < suggestWords.size(); i++) {
-            float x = left + i * (chipW + gap);
+            float x = left + i * chipW;
             suggestHit.add(new RectF(x, top, x + chipW, top + h));
         }
     }
@@ -431,39 +470,64 @@ public class KlavaKeyboardView extends View {
     @Override
     protected void onDraw(Canvas canvas) {
         canvas.drawRect(0, 0, getWidth(), getHeight(), bgPaint);
+        canvas.drawRect(0, 0, getWidth(), suggestH, barPaint);
+        canvas.drawLine(0, suggestH, getWidth(), suggestH, dividerPaint);
         long now = SystemClock.uptimeMillis();
 
-        // Top «Обыч.» — hold to freeze zone radius (not system IME switch)
         boolean sysPress = systemBtnPressed || zoneFrozen;
         canvas.drawRoundRect(systemBtn, dp(8), dp(8), sysPress ? keyPressPaint : chipPaint);
         chipTextPaint.setTextSize(dp(12));
         float sysTy = systemBtn.centerY() - (chipTextPaint.descent() + chipTextPaint.ascent()) / 2f;
         canvas.drawText(zoneFrozen ? "Фикс." : "Обыч.", systemBtn.centerX(), sysTy, chipTextPaint);
 
-        // Suggestion chips
-        chipTextPaint.setTextSize(dp(13));
         for (int i = 0; i < suggestWords.size() && i < suggestHit.size(); i++) {
             RectF r = suggestHit.get(i);
-            canvas.drawRoundRect(r, dp(8), dp(8), chipPaint);
-            float ty = r.centerY() - (chipTextPaint.descent() + chipTextPaint.ascent()) / 2f;
-            canvas.drawText(suggestWords.get(i), r.centerX(), ty, chipTextPaint);
+            if (i > 0) {
+                canvas.drawLine(r.left, r.top + dp(6), r.left, r.bottom - dp(6), dividerPaint);
+            }
+            int kind = i < suggestKinds.size() ? suggestKinds.get(i) : WordDictionary.KIND_COMPLETE;
+            Paint tp = chipTextPaint;
+            if (kind == WordDictionary.KIND_TYPED) tp = typedTextPaint;
+            else if (kind == WordDictionary.KIND_CORRECT) tp = correctTextPaint;
+            tp.setTextSize(dp(14));
+            float ty = r.centerY() - (tp.descent() + tp.ascent()) / 2f;
+            canvas.drawText(ellipsize(suggestWords.get(i), tp, r.width() - dp(10)), r.centerX(), ty, tp);
         }
 
-        float radius = dp(7);
+        float radius = dp(6);
         for (Key k : keys) {
             boolean press = k == pressedKey || (k == chosenKey && now < flashUntil);
-            Paint fill = press ? keyPressPaint : keyPaint;
+            Paint fill = fillFor(k, press);
             canvas.drawRoundRect(k.bounds, radius, radius, fill);
 
             String draw = displayLabel(k.label);
-            Paint tp = isSpecial(k.label) ? specialPaint : textPaint;
+            boolean shiftGlyph = "⇧".equals(k.label) && (shift || caps);
+            Paint tp;
+            if ("␣".equals(k.label)) tp = hintPaint;
+            else if (shiftGlyph) {
+                tp = specialPaint;
+                tp.setColor(0xFF1C1C1E);
+            } else if (isSpecial(k.label)) tp = specialPaint;
+            else tp = textPaint;
+            if (!shiftGlyph) {
+                specialPaint.setColor(0xFFE5E5EA);
+            }
             tp.setTextSize(textSizeFor(k.label));
             float textY = k.cy - (tp.descent() + tp.ascent()) / 2f;
             canvas.drawText(draw, k.cx, textY, tp);
         }
 
         if (langToast != null && now < langToastUntil) {
-            canvas.drawText(langToast, getWidth() / 2f, suggestH + keyboardH / 2f, langToastPaint);
+            float tw = langToastPaint.measureText(langToast) + dp(24);
+            float th = dp(28);
+            float cx = getWidth() / 2f;
+            float cy = suggestH + keyboardH / 2f;
+            RectF toast = new RectF(cx - tw / 2f, cy - th / 2f, cx + tw / 2f, cy + th / 2f);
+            Paint toastBg = chipPaint;
+            canvas.drawRoundRect(toast, dp(8), dp(8), toastBg);
+            float ty = toast.centerY() - (langToastPaint.descent() + langToastPaint.ascent()) / 2f;
+            langToastPaint.setColor(0xFFF2F2F7);
+            canvas.drawText(langToast, cx, ty, langToastPaint);
         }
     }
 
@@ -475,15 +539,16 @@ public class KlavaKeyboardView extends View {
     }
 
     private float textSizeFor(String label) {
-        if ("␣".equals(label)) return dp(12);
-        if ("123".equals(label) || "ABC".equals(label) || "#+=".equals(label)) return dp(12);
-        if ("⇧".equals(label) || "⌫".equals(label) || "↵".equals(label)) return dp(14);
-        return dp(17);
+        if ("␣".equals(label)) return dp(13);
+        if ("123".equals(label) || "ABC".equals(label) || "#+=".equals(label)) return dp(13);
+        if ("⇧".equals(label) || "⌫".equals(label) || "↵".equals(label)) return dp(16);
+        if (",".equals(label) || ".".equals(label)) return dp(18);
+        return dp(18);
     }
 
     private String displayLabel(String label) {
         switch (label) {
-            case "␣": return english ? "en · swipe" : "ru · свайп";
+            case "␣": return english ? "English" : "Русский";
             case "123": return "123";
             case "ABC": return "ABC";
             case "#+=": return "#+=";
@@ -912,6 +977,29 @@ public class KlavaKeyboardView extends View {
         biasX = biasX * (1f - calibRate) + errX * calibRate;
         biasY = biasY * (1f - calibRate) + errY * calibRate;
         saveBias();
+    }
+
+    private Paint fillFor(Key k, boolean press) {
+        if (press) return keyPressPaint;
+        if ("⇧".equals(k.label) && (shift || caps)) return shiftOnPaint;
+        if ("↵".equals(k.label)) return enterKeyPaint;
+        if ("␣".equals(k.label)) return spaceKeyPaint;
+        if (isFunctionKey(k.label)) return specialKeyPaint;
+        return keyPaint;
+    }
+
+    private boolean isFunctionKey(String label) {
+        return "⌫".equals(label) || "⇧".equals(label) || "↵".equals(label)
+                || "123".equals(label) || "ABC".equals(label) || "#+=".equals(label);
+    }
+
+    private static String ellipsize(String text, Paint paint, float maxW) {
+        if (text == null) return "";
+        if (paint.measureText(text) <= maxW) return text;
+        String ell = "…";
+        int end = text.length();
+        while (end > 0 && paint.measureText(text.substring(0, end) + ell) > maxW) end--;
+        return end <= 0 ? ell : text.substring(0, end) + ell;
     }
 
     private static float dist2(float x1, float y1, float x2, float y2) {

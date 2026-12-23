@@ -10,141 +10,200 @@ import java.util.Set;
 
 /**
  * Lexicon for suggestions + next-letter boosts.
- * Suggestions see the full sentence before cursor and can replace the current word.
+ * Completions are ranked by frequency, next-word uses bigrams/trigrams,
+ * and typo correction yields to an exact dictionary word.
  */
 public final class WordDictionary {
 
-    private static final String[] RU = {
-            // everyday
-            "привет", "пока", "да", "нет", "ок", "хорошо", "спасибо", "пожалуйста",
-            "сегодня", "завтра", "вчера", "сейчас", "потом", "можно", "нужно", "хочу",
-            "люблю", "знаю", "думаю", "смотрю", "пиши", "напиши", "звони", "позвоню",
-            "встреча", "дома", "работа", "учёба", "школа", "универ", "мама", "папа",
-            "друг", "подруга", "брат", "сестра", "время", "день", "ночь", "утро",
-            "вечером", "утром", "ладно", "конечно", "понял", "поняла",
-            "завтрак", "обед", "ужин", "кофе", "чай", "вода", "еда", "деньги",
-            "я", "ты", "он", "она", "мы", "вы", "они", "мне", "тебе", "ему", "ей",
-            "нас", "вас", "их", "мой", "твой", "наш", "ваш", "его", "её",
-            "это", "тот", "эта", "эти", "здесь", "там", "куда", "откуда", "когда",
-            "почему", "зачем", "как", "что", "кто", "где", "сколько", "какой", "какая",
-            "будет", "было", "была", "были", "есть", "нет", "буду", "будешь", "будем",
-            "иду", "идёшь", "идём", "поеду", "приеду", "уехал", "уехала", "приехал",
-            "приехала", "скоро", "уже", "ещё", "тоже", "только", "очень", "мало", "много",
-            "всё", "все", "всегда", "никогда", "иногда", "часто", "редко", "лучше", "хуже",
-            "давай", "давайте", "ладно", "окэй", "окей", "ясно", "понятно", "согласен",
-            "согласна", "отлично", "супер", "класс", "круто", "плохо", "нормально",
-            "работаю", "учусь", "сплю", "ем", "пью", "читаю", "пишу", "смотрю", "слушаю",
-            "встречаемся", "встретимся", "позвонить", "написать", "скинуть", "прислать",
-            "магазин", "улица", "город", "метро", "автобус", "такси", "машина", "дом",
-            "квартира", "комната", "офис", "занят", "занята", "свободен", "свободна",
-            "минута", "час", "неделя", "месяц", "год", "понедельник", "вторник", "среда",
-            "четверг", "пятница", "суббота", "воскресенье", "утро", "день", "вечер",
-            "дождь", "снег", "солнце", "тепло", "холодно", "жарко", "погода",
-            "кино", "сериал", "игра", "музыка", "фото", "видео", "сообщение", "звонок",
-            "пожалуйста", "извини", "извините", "прости", "спасибо", "пожалуйста",
-            "доброе", "утро", "добрый", "день", "добрый", "вечер", "спокойной", "ночи",
-            "как", "дела", "что", "нового", "где", "ты", "я", "тут", "я", "дома",
-            "скоро", "буду", "уже", "еду", "на", "связи", "ок", "всё", "хорошо",
-            "давай", "завтра", "увидимся", "созвонимся", "напиши", "мне", "позже",
-            "не", "могу", "сейчас", "занят", "перезвоню", "через", "минуту", "часа",
-            "купи", "принеси", "возьми", "отдай", "подожди", "подожди", "секунду",
-            "цена", "рубль", "доллар", "скидка", "заказ", "доставка", "оплата",
-            "любовь", "сердце", "счастье", "радость", "печаль", "усталость", "отдых",
-            "семья", "дети", "ребёнок", "сын", "дочь", "муж", "жена", "коллега",
-            "начальник", "учитель", "врач", "друг", "подруга", "сосед", "соседка",
-            // slang / internet
-            "норм", "нормас", "чет", "чё", "че", "чёта", "щас", "ща", "хз", "хзн",
-            "имхо", "лол", "кек", "рофл", "кринж", "кринжово", "имба", "имбово",
-            "го", "гоу", "пж", "плз", "плиз", "спс", "пасиб", "пасиба", "благодарю",
-            "бро", "братан", "тип", "типо", "типа", "короч", "короче", "ваще", "вообще",
-            "вобщем", "ток", "ниче", "ничё", "ничего", "пон",
-            "ахах", "ахаха", "бля", "блин", "жесть", "жестко", "кайф", "кайфово",
-            "топ", "топово", "огонь", "база", "базировано", "скилл", "скилловый",
-            "флекс", "чилл", "чилловый", "вайб", "вайбово", "атмосфера", "душный",
-            "душнила", "токсик", "хейт", "хейтер", "лайк", "репост", "сторис", "рилс",
-            "мем", "мемы", "мемный", "странный", "треш", "трешово", "рофлишь", "троллишь",
-            "агриться", "агришься", "бан", "забанили", "разбан", "онлайн", "оффлайн",
-            "вк", "тг", "телега", "вотсап", "инста", "тикток", "ютуб", "вайбер",
-            "скуф", "скуфиня", "сигма", "олд", "ньюфаг", "рофлано", "рилли",
-            "дедлайн", "деадлайн", "репит", "репитну", "апнуть", "апнул", "даунгрейд",
-            "кринжанул", "рофланул", "залил", "слил", "флексил", "чиллим",
-            "окс", "реально", "серьёзно", "серьозно", "прикол", "прикольно", "смешно", "угар",
-            "угарал", "жиза", "жизненно", "респект", "красава", "молодец", "тащусь",
-            "офигеть", "офигел", "капец", "пипец", "жесткач",
-            "тема", "темка", "движ", "движуха", "туса", "тусовка", "тусим", "тусанем",
-            "хайп", "хайповый", "чекни", "скинь", "кинь", "перешли",
-            "доставка", "самовывоз", "кэш", "безнал", "крипта", "токен", "нфт"
+    public static final int KIND_TYPED = 0;
+    public static final int KIND_COMPLETE = 1;
+    public static final int KIND_CORRECT = 2;
+    public static final int KIND_NEXT = 3;
+
+    public static final class Suggestion {
+        public final String word;
+        public final int kind;
+
+        public Suggestion(String word, int kind) {
+            this.word = word;
+            this.kind = kind;
+        }
+    }
+
+    /** Extra slang kept, ranked after everyday frequency words. */
+    private static final String[] RU_SLANG = {
+            "норм", "нормас", "чет", "чё", "че", "чёта", "щас", "ща", "хз",
+            "имхо", "лол", "кек", "рофл", "кринж", "имба", "го", "гоу", "пж", "плз", "плиз",
+            "спс", "пасиб", "пасиба", "бро", "братан", "типа", "короч", "короче", "ваще",
+            "вобщем", "ниче", "ничё", "пон", "ахах", "ахаха", "блин", "жесть", "кайф",
+            "топ", "огонь", "вайб", "чилл", "треш", "онлайн", "оффлайн",
+            "телега", "вотсап", "инста", "тикток", "ютуб", "жиза", "красава",
+            "капец", "движ", "туса", "хайп", "чекни", "скинь"
     };
 
-    private static final String[] EN = {
-            "hello", "hi", "hey", "bye", "yes", "no", "ok", "okay", "thanks", "please",
-            "today", "tomorrow", "yesterday", "now", "later", "love", "know", "think",
-            "home", "work", "school", "friend", "time", "day", "night", "morning",
-            "i", "you", "he", "she", "we", "they", "me", "him", "her", "us", "them",
-            "my", "your", "his", "our", "their", "this", "that", "these", "those",
-            "here", "there", "where", "when", "why", "how", "what", "who", "which",
-            "will", "was", "were", "been", "have", "has", "had", "do", "does", "did",
-            "can", "could", "would", "should", "may", "might", "must", "need", "want",
-            "go", "going", "went", "come", "coming", "came", "see", "saw", "look",
-            "make", "made", "get", "got", "take", "took", "give", "gave", "tell",
-            "say", "said", "call", "text", "message", "meet", "meeting", "soon",
-            "already", "still", "also", "only", "very", "much", "many", "little",
-            "good", "bad", "great", "fine", "nice", "cool", "sorry", "thanks",
-            "morning", "evening", "night", "week", "month", "year", "hour", "minute",
-            "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
-            "food", "water", "coffee", "tea", "money", "price", "order", "delivery",
-            "busy", "free", "tired", "happy", "sad", "family", "kids", "child",
-            "city", "street", "house", "apartment", "office", "shop", "car", "bus",
-            "rain", "snow", "sun", "hot", "cold", "weather", "movie", "music", "photo",
-            "right", "left", "up", "down", "before", "after", "because", "about",
-            "really", "actually", "probably", "maybe", "sure", "definitely", "alright",
-            // slang
-            "lol", "lmao", "rofl", "brb", "idk", "idc", "tbh", "imo", "imho", "rn",
-            "fr", "ngl", "lowkey", "highkey", "sus", "vibe", "vibes", "cap", "nocap",
-            "bet", "goat", "mid", "fire", "slay", "based", "cringe", "flex", "chill",
-            "stan", "simp", "ghosted", "dm", "irl", "afk", "gg", "wp", "ez", "op",
-            "skill", "buff", "nerf", "meta", "hype", "fomo", "yolo", "asap", "btw",
-            "omg", "wtf", "smh", "ikr", "af", "tho", "gonna", "wanna", "gotta",
-            "kinda", "sorta", "lit", "salty", "toxic", "ratio", "cope", "seethe",
-            "noob", "pro", "clutch", "carry", "throw", "boost"
+    private static final String[] EN_SLANG = {
+            "lol", "lmao", "brb", "idk", "idc", "tbh", "imo", "imho", "rn",
+            "fr", "ngl", "sus", "vibe", "vibes", "gonna", "wanna", "gotta",
+            "kinda", "omg", "btw", "asap", "chill", "hype", "cringe"
     };
 
-    /** Simple previous-word → likely next-word hints (sentence context). */
     private static final String[][] RU_BIGRAMS = {
-            {"как", "дела"}, {"как", "ты"}, {"что", "делаешь"}, {"где", "ты"},
-            {"я", "дома"}, {"я", "занят"}, {"я", "занята"}, {"скоро", "буду"},
-            {"уже", "еду"}, {"на", "связи"}, {"всё", "хорошо"}, {"доброе", "утро"},
-            {"добрый", "день"}, {"добрый", "вечер"}, {"спокойной", "ночи"},
-            {"давай", "завтра"}, {"напиши", "мне"}, {"позвоню", "позже"},
-            {"не", "могу"}, {"через", "минуту"}, {"очень", "хорошо"},
-            {"очень", "плохо"}, {"мне", "нужно"}, {"я", "хочу"}, {"я", "люблю"},
-            {"что", "нового"}, {"всё", "норм"}, {"чё", "как"}, {"го", "гулять"},
-            {"го", "кино"}, {"го", "кушать"}, {"на", "работе"}, {"после", "работы"},
-            {"до", "встречи"}, {"без", "проблем"}, {"всё", "понял"}, {"всё", "поняла"}
+            {"как", "дела"}, {"как", "ты"}, {"как", "жизнь"}, {"как", "сам"},
+            {"что", "делаешь"}, {"что", "нового"}, {"что", "там"}, {"что", "случилось"},
+            {"где", "ты"}, {"где", "мы"}, {"куда", "ты"},
+            {"я", "дома"}, {"я", "занят"}, {"я", "занята"}, {"я", "тут"}, {"я", "здесь"},
+            {"я", "хочу"}, {"я", "люблю"}, {"я", "думаю"}, {"я", "знаю"}, {"я", "могу"},
+            {"я", "буду"}, {"я", "еду"}, {"я", "иду"}, {"я", "уже"}, {"я", "не"},
+            {"скоро", "буду"}, {"уже", "еду"}, {"уже", "дома"}, {"на", "связи"},
+            {"всё", "хорошо"}, {"все", "хорошо"}, {"всё", "норм"}, {"все", "норм"},
+            {"доброе", "утро"}, {"добрый", "день"}, {"добрый", "вечер"}, {"спокойной", "ночи"},
+            {"давай", "завтра"}, {"давай", "потом"}, {"давай", "встретимся"},
+            {"напиши", "мне"}, {"напиши", "когда"}, {"позвоню", "позже"}, {"позвони", "мне"},
+            {"не", "могу"}, {"не", "знаю"}, {"не", "надо"}, {"не", "сейчас"}, {"не", "получится"},
+            {"через", "минуту"}, {"через", "час"}, {"через", "пять"},
+            {"очень", "хорошо"}, {"очень", "плохо"}, {"очень", "нужно"},
+            {"мне", "нужно"}, {"мне", "надо"}, {"мне", "кажется"},
+            {"до", "встречи"}, {"без", "проблем"}, {"всё", "понял"}, {"все", "понял"},
+            {"всё", "поняла"}, {"на", "работе"}, {"после", "работы"}, {"после", "обеда"},
+            {"го", "гулять"}, {"го", "кино"}, {"го", "кушать"},
+            {"чё", "как"}, {"че", "как"}, {"ну", "ладно"}, {"ну", "давай"},
+            {"спасибо", "большое"}, {"большое", "спасибо"},
+            {"извини", "пожалуйста"}, {"можно", "вопрос"},
+            {"я", "тебя"}, {"жду", "тебя"}, {"люблю", "тебя"},
+            {"добрый", "утро"}, {"с", "добрым"}, {"до", "завтра"},
+            {"хорошего", "дня"}, {"хорошего", "вечера"},
+            {"во", "сколько"}, {"во", "сколько"}, {"когда", "будешь"},
+            {"ты", "где"}, {"ты", "дома"}, {"ты", "тут"},
+            {"мы", "можем"}, {"давай", "созвонимся"},
+            {"скинь", "адрес"}, {"скинь", "фото"}, {"перешли", "пожалуйста"},
+            {"буду", "через"}, {"еду", "домой"}, {"уже", "выхожу"},
+            {"подожди", "минуту"}, {"секунду", "подожди"},
+            {"всё", "ок"}, {"все", "ок"}, {"ок", "давай"},
+            {"да", "конечно"}, {"нет", "спасибо"},
+            {"у", "меня"}, {"у", "тебя"}, {"у", "нас"},
+            {"потому", "что"}, {"так", "что"}, {"для", "того"},
+            {"в", "общем"}, {"на", "самом"}, {"к", "сожалению"},
+            {"может", "быть"}, {"скорее", "всего"},
+            {"сегодня", "вечером"}, {"завтра", "утром"}, {"в", "понедельник"},
+            {"на", "выходных"}, {"после", "работы"},
+            {"как", "обычно"}, {"как", "раз"},
+            {"не", "забудь"}, {"не", "забудь"},
+            {"напиши", "как"}, {"дай", "знать"},
+            {"хорошего", "дня"}, {"удачи", "тебе"},
+            {"я", "понял"}, {"я", "поняла"}, {"понял", "тебя"},
+            {"все", "понятно"}, {"всё", "понятно"}
     };
 
     private static final String[][] EN_BIGRAMS = {
             {"how", "are"}, {"are", "you"}, {"what", "up"}, {"where", "are"},
-            {"i", "am"}, {"i", "m"}, {"see", "you"}, {"talk", "later"},
-            {"good", "morning"}, {"good", "night"}, {"thank", "you"},
-            {"let", "me"}, {"i", "need"}, {"i", "want"}, {"i", "love"},
-            {"on", "my"}, {"at", "home"}, {"at", "work"}, {"right", "now"},
-            {"see", "ya"}, {"call", "me"}, {"text", "me"}, {"be", "there"}
+            {"i", "am"}, {"i", "need"}, {"i", "want"}, {"i", "love"}, {"i", "think"},
+            {"i", "know"}, {"i", "will"}, {"i", "can"}, {"i", "have"},
+            {"see", "you"}, {"talk", "later"}, {"thank", "you"},
+            {"good", "morning"}, {"good", "night"}, {"good", "evening"},
+            {"let", "me"}, {"on", "my"}, {"at", "home"}, {"at", "work"},
+            {"right", "now"}, {"call", "me"}, {"text", "me"}, {"be", "there"},
+            {"see", "ya"}, {"of", "course"}, {"no", "problem"},
+            {"sounds", "good"}, {"got", "it"}, {"on", "the"}, {"in", "the"},
+            {"for", "the"}, {"to", "be"}, {"going", "to"}, {"want", "to"},
+            {"need", "to"}, {"have", "to"}, {"a", "lot"}, {"don't", "know"},
+            {"i'm", "sorry"}, {"excuse", "me"}, {"you're", "welcome"},
+            {"nice", "to"}, {"meet", "you"}, {"how", "about"},
+            {"what", "time"}, {"what", "do"}, {"can", "you"}, {"could", "you"},
+            {"would", "you"}, {"let", "me"}, {"give", "me"},
+            {"i", "don't"}, {"i", "can't"}, {"not", "sure"},
+            {"see", "you"}, {"talk", "soon"}, {"take", "care"},
+            {"have", "a"}, {"good", "day"}, {"this", "is"},
+            {"there", "is"}, {"it", "is"}, {"that", "is"},
+            {"we", "can"}, {"we", "should"}, {"let's", "go"}
+    };
+
+    private static final String[][] RU_TRIGRAMS = {
+            {"как", "дела", "как"}, {"как", "ты", "там"}, {"как", "у", "тебя"},
+            {"что", "ты", "делаешь"}, {"я", "не", "могу"}, {"я", "не", "знаю"},
+            {"я", "уже", "еду"}, {"я", "уже", "дома"}, {"я", "скоро", "буду"},
+            {"доброе", "утро", "как"}, {"спокойной", "ночи", "до"},
+            {"напиши", "мне", "когда"}, {"давай", "завтра", "встретимся"},
+            {"не", "могу", "сейчас"}, {"буду", "через", "час"},
+            {"всё", "будет", "хорошо"}, {"все", "будет", "хорошо"},
+            {"спасибо", "большое", "тебе"}, {"у", "меня", "всё"},
+            {"на", "самом", "деле"}, {"для", "того", "чтобы"},
+            {"потому", "что", "я"}, {"как", "раз", "хотел"},
+            {"дай", "знать", "когда"}, {"хорошего", "дня", "тебе"},
+            {"до", "встречи", "завтра"}, {"увидимся", "завтра", "вечером"},
+            {"я", "тебя", "люблю"}, {"жду", "тебя", "дома"},
+            {"скинь", "мне", "адрес"}, {"перезвони", "мне", "позже"},
+            {"сейчас", "не", "могу"}, {"потом", "напишу", "тебе"}
+    };
+
+    private static final String[][] EN_TRIGRAMS = {
+            {"how", "are", "you"}, {"what", "are", "you"}, {"where", "are", "you"},
+            {"i", "am", "fine"}, {"i", "don't", "know"}, {"i", "need", "to"},
+            {"thank", "you", "so"}, {"see", "you", "later"}, {"see", "you", "soon"},
+            {"nice", "to", "meet"}, {"to", "meet", "you"}, {"let", "me", "know"},
+            {"good", "morning", "how"}, {"talk", "to", "you"},
+            {"on", "my", "way"}, {"at", "the", "moment"},
+            {"i", "will", "be"}, {"can", "you", "please"},
+            {"have", "a", "good"}, {"a", "good", "day"},
+            {"i", "love", "you"}, {"what", "do", "you"},
+            {"do", "you", "want"}, {"i", "want", "to"},
+            {"going", "to", "be"}, {"not", "sure", "if"}
+    };
+
+    private static final String[] RU_NEIGHBORS = {
+            "йцукенгшщзх",
+            "фывапролджэ",
+            "ячсмитьбю"
+    };
+    private static final String[] EN_NEIGHBORS = {
+            "qwertyuiop",
+            "asdfghjkl",
+            "zxcvbnm"
     };
 
     private final Map<Character, Float> nextBoostRu = new HashMap<>();
     private final Map<Character, Float> nextBoostEn = new HashMap<>();
     private final Map<String, List<String>> nextRu = new HashMap<>();
     private final Map<String, List<String>> nextEn = new HashMap<>();
+    private final Map<String, List<String>> triRu = new HashMap<>();
+    private final Map<String, List<String>> triEn = new HashMap<>();
+    private final Map<String, Integer> rankRu = new HashMap<>();
+    private final Map<String, Integer> rankEn = new HashMap<>();
     private final String[] ruWords;
     private final String[] enWords;
+    private final float maxBoostRu;
+    private final float maxBoostEn;
 
     public WordDictionary() {
-        ruWords = unique(RU);
-        enWords = unique(EN);
+        ruWords = unique(concat(LexiconRu.WORDS, RU_SLANG));
+        enWords = unique(concat(LexiconEn.WORDS, EN_SLANG));
+        fillRanks(ruWords, rankRu);
+        fillRanks(enWords, rankEn);
         warm();
+        maxBoostRu = maxValue(nextBoostRu);
+        maxBoostEn = maxValue(nextBoostEn);
         indexBigrams(RU_BIGRAMS, nextRu);
         indexBigrams(EN_BIGRAMS, nextEn);
+        indexTrigrams(RU_TRIGRAMS, triRu);
+        indexTrigrams(EN_TRIGRAMS, triEn);
+    }
+
+    public int wordCount(boolean english) {
+        return english ? enWords.length : ruWords.length;
+    }
+
+    public boolean contains(String word, boolean english) {
+        if (word == null) return false;
+        String s = fold(word.toLowerCase(Locale.ROOT).trim());
+        Map<String, Integer> ranks = english ? rankEn : rankRu;
+        if (ranks.containsKey(word.toLowerCase(Locale.ROOT).trim())) return true;
+        return ranks.containsKey(s) || findExact(word, english) != null;
+    }
+
+    private static String[] concat(String[] a, String[] b) {
+        String[] out = new String[a.length + b.length];
+        System.arraycopy(a, 0, out, 0, a.length);
+        System.arraycopy(b, 0, out, a.length, b.length);
+        return out;
     }
 
     private static String[] unique(String[] src) {
@@ -159,137 +218,303 @@ public final class WordDictionary {
         return out.toArray(new String[0]);
     }
 
-    private static void indexBigrams(String[][] pairs, Map<String, List<String>> into) {
-        for (String[] p : pairs) {
-            if (p.length < 2) continue;
-            String a = p[0].toLowerCase(Locale.ROOT);
-            String b = p[1].toLowerCase(Locale.ROOT);
-            List<String> list = into.get(a);
-            if (list == null) {
-                list = new ArrayList<>();
-                into.put(a, list);
-            }
-            if (!list.contains(b)) list.add(b);
+    private static void fillRanks(String[] words, Map<String, Integer> into) {
+        for (int i = 0; i < words.length; i++) {
+            into.put(words[i], i);
+            String folded = fold(words[i]);
+            if (!into.containsKey(folded)) into.put(folded, i);
         }
     }
 
+    private static void indexBigrams(String[][] pairs, Map<String, List<String>> into) {
+        for (String[] p : pairs) {
+            if (p.length < 2) continue;
+            addHint(into, p[0].toLowerCase(Locale.ROOT), p[1].toLowerCase(Locale.ROOT));
+        }
+    }
+
+    private static void indexTrigrams(String[][] triples, Map<String, List<String>> into) {
+        for (String[] t : triples) {
+            if (t.length < 3) continue;
+            String key = t[0].toLowerCase(Locale.ROOT) + " " + t[1].toLowerCase(Locale.ROOT);
+            addHint(into, key, t[2].toLowerCase(Locale.ROOT));
+        }
+    }
+
+    private static void addHint(Map<String, List<String>> into, String key, String next) {
+        List<String> list = into.get(key);
+        if (list == null) {
+            list = new ArrayList<>();
+            into.put(key, list);
+        }
+        if (!list.contains(next)) list.add(next);
+    }
+
     private void warm() {
-        for (String w : ruWords) {
-            String s = w.replace(" ", "");
-            for (int i = 0; i < s.length(); i++) {
-                char c = s.charAt(i);
+        countLetters(ruWords, nextBoostRu);
+        countLetters(enWords, nextBoostEn);
+    }
+
+    private static void countLetters(String[] words, Map<Character, Float> into) {
+        for (String w : words) {
+            for (int i = 0; i < w.length(); i++) {
+                char c = w.charAt(i);
                 if (Character.isLetter(c)) {
-                    nextBoostRu.put(c, nextBoostRu.getOrDefault(c, 0f) + 0.01f);
+                    into.put(c, into.getOrDefault(c, 0f) + 1f);
                 }
             }
         }
-        for (String w : enWords) {
-            String s = w.replace(" ", "");
-            for (int i = 0; i < s.length(); i++) {
-                char c = s.charAt(i);
-                if (Character.isLetter(c)) {
-                    nextBoostEn.put(c, nextBoostEn.getOrDefault(c, 0f) + 0.01f);
-                }
-            }
-        }
+    }
+
+    private static float maxValue(Map<Character, Float> m) {
+        float max = 1f;
+        for (float v : m.values()) if (v > max) max = v;
+        return max;
     }
 
     public float letterBoost(char ch, boolean english) {
         Map<Character, Float> m = english ? nextBoostEn : nextBoostRu;
-        return m.getOrDefault(Character.toLowerCase(ch), 0f);
+        float max = english ? maxBoostEn : maxBoostRu;
+        return m.getOrDefault(Character.toLowerCase(ch), 0f) / max;
     }
 
-    /** Next-letter boost given current prefix (stronger than global). */
+    /** Next-letter probability given current prefix (0..1-ish, independent of lexicon size). */
     public float nextLetterBoost(String prefix, char candidate, boolean english) {
         if (prefix == null) prefix = "";
         prefix = prefix.toLowerCase(Locale.ROOT);
+        String foldedPrefix = fold(prefix);
         String[] words = english ? enWords : ruWords;
-        float score = 0f;
+        float hit = 0f;
+        float total = 0f;
         char want = Character.toLowerCase(candidate);
+        char wantFold = foldChar(want);
         for (String w : words) {
-            String s = w.toLowerCase(Locale.ROOT);
-            if (s.startsWith(prefix) && s.length() > prefix.length()) {
-                if (s.charAt(prefix.length()) == want) {
-                    float wgt = 1f / (1f + (s.length() - prefix.length()));
-                    if (s.length() <= 6) wgt *= 1.25f;
-                    score += wgt;
-                }
-            }
+            String s = w;
+            String f = fold(s);
+            boolean match = s.startsWith(prefix) || f.startsWith(foldedPrefix);
+            if (!match) continue;
+            int plen = prefix.length();
+            if (s.length() <= plen && f.length() <= plen) continue;
+            char next = s.length() > plen ? s.charAt(plen) : f.charAt(Math.min(plen, f.length() - 1));
+            float wgt = 1f / (1f + Math.max(0, s.length() - plen));
+            total += wgt;
+            if (next == want || foldChar(next) == wantFold) hit += wgt;
         }
-        return score;
+        if (total <= 0f) return 0f;
+        return hit / total;
     }
 
-    /**
-     * Suggestions using full sentence before cursor.
-     * Replaces / completes the current (last) word; boosts words that fit after the previous word.
-     */
     public List<String> suggestions(String prefix, String sentenceBefore, boolean english, int limit) {
         List<String> out = new ArrayList<>();
-        if (limit <= 0) return out;
-
-        String prev = previousWord(sentenceBefore);
-        String cur = prefix == null ? "" : prefix.toLowerCase(Locale.ROOT);
-
-        if (cur.isEmpty()) {
-            // Prefer next-word from sentence context, then seed chips.
-            Map<String, List<String>> bigrams = english ? nextEn : nextRu;
-            List<String> next = bigrams.get(prev);
-            if (next != null) {
-                for (String w : next) {
-                    if (out.size() >= limit) break;
-                    if (!out.contains(w)) out.add(w);
-                }
-            }
-            String[] seed = english
-                    ? new String[]{"ok", "thanks", "later", "lol", "idk", "tbh"}
-                    : new String[]{"ок", "спасибо", "норм", "щас", "хз", "го"};
-            for (String s : seed) {
-                if (out.size() >= limit) break;
-                if (!out.contains(s)) out.add(s);
-            }
-            return out;
-        }
-
-        String[] words = english ? enWords : ruWords;
-        Map<String, List<String>> bigrams = english ? nextEn : nextRu;
-        List<String> contextNext = bigrams.get(prev);
-
-        List<Scored> scored = new ArrayList<>();
-        for (String w : words) {
-            String s = w.toLowerCase(Locale.ROOT);
-            if (s.equals(cur)) continue;
-            float score = scoreCandidate(cur, s, contextNext);
-            if (score > 0f) scored.add(new Scored(w, score));
-        }
-        scored.sort((a, b) -> Float.compare(b.score, a.score));
-        for (Scored sc : scored) {
-            if (out.size() >= limit) break;
-            out.add(sc.word);
+        for (Suggestion s : suggestDetailed(prefix, sentenceBefore, english, limit)) {
+            out.add(s.word);
         }
         return out;
     }
 
-    private float scoreCandidate(String typed, String candidate, List<String> contextNext) {
+    /**
+     * Suggestions using full sentence before cursor.
+     * Empty prefix → next-word. Partial prefix → frequency-ranked completions.
+     * Unknown token → typo correction, unless the typed token is already a word.
+     */
+    public List<Suggestion> suggestDetailed(String prefix, String sentenceBefore, boolean english, int limit) {
+        List<Suggestion> out = new ArrayList<>();
+        if (limit <= 0) return out;
+
+        String cur = prefix == null ? "" : prefix.toLowerCase(Locale.ROOT);
+        String prev = previousWord(sentenceBefore);
+        String prev2 = previousWordBefore(sentenceBefore, prev, cur);
+
+        if (cur.isEmpty()) {
+            addNextWords(out, prev2, prev, english, limit);
+            return out;
+        }
+
+        boolean exact = isExactWord(cur, english);
+        List<Scored> scored = new ArrayList<>();
+        String[] words = english ? enWords : ruWords;
+        Map<String, Integer> ranks = english ? rankEn : rankRu;
+        List<String> context = contextHints(prev2, prev, english);
+
+        for (String w : words) {
+            if (w.equals(cur) || fold(w).equals(fold(cur))) continue;
+            float score = scoreCandidate(cur, w, ranks, context, english, exact);
+            if (score > 0f) scored.add(new Scored(w, score, kindFor(cur, w, exact)));
+        }
+        scored.sort((a, b) -> Float.compare(b.score, a.score));
+
+        if (exact) {
+            out.add(new Suggestion(cur, KIND_TYPED));
+        }
+
+        Set<String> seen = new HashSet<>();
+        if (exact) seen.add(cur);
+        for (Scored sc : scored) {
+            if (out.size() >= limit) break;
+            if (!seen.add(sc.word)) continue;
+            out.add(new Suggestion(sc.word, sc.kind));
+        }
+
+        // Exact finished word: keep it, then offer the next word for this sentence.
+        if (exact && out.size() < limit) {
+            List<Suggestion> nxt = new ArrayList<>();
+            addNextWords(nxt, prev, cur, english, limit);
+            for (Suggestion s : nxt) {
+                if (out.size() >= limit) break;
+                boolean dup = false;
+                for (Suggestion e : out) {
+                    if (e.word.equals(s.word)) { dup = true; break; }
+                }
+                if (!dup) out.add(s);
+            }
+        }
+
+        if (out.isEmpty()) {
+            addNextWords(out, prev2, prev, english, limit);
+        }
+        return out;
+    }
+
+    private void addNextWords(List<Suggestion> out, String prev2, String prev, boolean english, int limit) {
+        Set<String> seen = new HashSet<>();
+        List<String> tri = trigramHints(prev2, prev, english);
+        if (tri != null) {
+            for (String w : tri) {
+                if (out.size() >= limit) return;
+                if (seen.add(w)) out.add(new Suggestion(w, KIND_NEXT));
+            }
+        }
+        List<String> bi = bigramHints(prev, english);
+        if (bi != null) {
+            for (String w : bi) {
+                if (out.size() >= limit) return;
+                if (seen.add(w)) out.add(new Suggestion(w, KIND_NEXT));
+            }
+        }
+        String[] seed = english
+                ? new String[]{"i", "thanks", "ok", "please", "later", "yes"}
+                : new String[]{"я", "хорошо", "спасибо", "давай", "привет", "ок"};
+        for (String s : seed) {
+            if (out.size() >= limit) return;
+            if (seen.add(s)) out.add(new Suggestion(s, KIND_NEXT));
+        }
+    }
+
+    private List<String> contextHints(String prev2, String prev, boolean english) {
+        List<String> out = new ArrayList<>();
+        List<String> tri = trigramHints(prev2, prev, english);
+        if (tri != null) out.addAll(tri);
+        List<String> bi = bigramHints(prev, english);
+        if (bi != null) {
+            for (String w : bi) if (!out.contains(w)) out.add(w);
+        }
+        return out;
+    }
+
+    private List<String> bigramHints(String prev, boolean english) {
+        if (prev == null || prev.isEmpty()) return null;
+        Map<String, List<String>> m = english ? nextEn : nextRu;
+        List<String> hit = m.get(prev);
+        if (hit != null) return hit;
+        return m.get(fold(prev));
+    }
+
+    private List<String> trigramHints(String prev2, String prev, boolean english) {
+        if (prev2 == null || prev2.isEmpty() || prev == null || prev.isEmpty()) return null;
+        Map<String, List<String>> m = english ? triEn : triRu;
+        List<String> hit = m.get(prev2 + " " + prev);
+        if (hit != null) return hit;
+        return m.get(fold(prev2) + " " + fold(prev));
+    }
+
+    private float scoreCandidate(String typed, String candidate, Map<String, Integer> ranks,
+                                 List<String> context, boolean english, boolean exactTyped) {
         float score = 0f;
-        if (candidate.startsWith(typed)) {
-            score = 10f + 2f / (1f + candidate.length() - typed.length());
-        } else if (typed.length() >= 2) {
-            int dist = editDistance(typed, candidate, 2);
+        boolean prefixHit = candidate.startsWith(typed) || fold(candidate).startsWith(fold(typed));
+        int rank = ranks.containsKey(candidate) ? ranks.get(candidate) : 2000;
+        float freq = 8f / (1f + rank / 80f);
+
+        if (prefixHit) {
+            score = 18f + freq + 2f / (1f + candidate.length() - typed.length());
+        } else if (!exactTyped && typed.length() >= 2) {
+            int dist = editDistance(fold(typed), fold(candidate), 2);
             if (dist < 0) return 0f;
-            // Fuzzy: mistyped word in sentence → offer replacement.
-            if (dist == 1) score = 6.5f;
-            else if (dist == 2 && typed.length() >= 4) score = 4.0f;
+            if (dist == 1) score = 11f + freq * 0.55f;
+            else if (dist == 2 && typed.length() >= 4) score = 6.2f + freq * 0.35f;
             else return 0f;
-            // Prefer similar length.
-            score -= Math.abs(candidate.length() - typed.length()) * 0.35f;
+            score -= Math.abs(candidate.length() - typed.length()) * 0.4f;
+            if (dist == 1 && isNeighborTypo(typed, candidate, english)) score += 2.2f;
+            // Prefer corrections of similar length that keep the first letter.
+            if (!typed.isEmpty() && !candidate.isEmpty()
+                    && foldChar(typed.charAt(0)) == foldChar(candidate.charAt(0))) {
+                score += 0.8f;
+            }
         } else {
             return 0f;
         }
-        if (contextNext != null && contextNext.contains(candidate)) {
-            score += 3.5f;
+
+        if (context != null) {
+            for (int i = 0; i < context.size(); i++) {
+                String hint = context.get(i);
+                if (candidate.equals(hint) || fold(candidate).equals(fold(hint))) {
+                    score += i < 2 ? 6.5f : 4.0f;
+                    break;
+                }
+            }
         }
-        if (candidate.length() <= 6) score += 0.2f;
+        if (candidate.length() <= 6) score += 0.15f;
         return score;
+    }
+
+    private static int kindFor(String typed, String candidate, boolean exactTyped) {
+        if (candidate.startsWith(typed) || fold(candidate).startsWith(fold(typed))) {
+            return KIND_COMPLETE;
+        }
+        return exactTyped ? KIND_COMPLETE : KIND_CORRECT;
+    }
+
+    private boolean isExactWord(String cur, boolean english) {
+        if (cur == null || cur.isEmpty()) return false;
+        if (findExact(cur, english) != null) return true;
+        return false;
+    }
+
+    private String findExact(String cur, boolean english) {
+        Map<String, Integer> ranks = english ? rankEn : rankRu;
+        if (ranks.containsKey(cur)) return cur;
+        String f = fold(cur);
+        if (ranks.containsKey(f)) return f;
+        return null;
+    }
+
+    private boolean isNeighborTypo(String typed, String candidate, boolean english) {
+        if (typed.length() != candidate.length()) return false;
+        int diffs = 0;
+        int idx = -1;
+        for (int i = 0; i < typed.length(); i++) {
+            if (foldChar(typed.charAt(i)) != foldChar(candidate.charAt(i))) {
+                diffs++;
+                idx = i;
+                if (diffs > 1) return false;
+            }
+        }
+        if (diffs != 1 || idx < 0) return false;
+        return neighbors(typed.charAt(idx), candidate.charAt(idx), english);
+    }
+
+    private static boolean neighbors(char a, char b, boolean english) {
+        a = foldChar(Character.toLowerCase(a));
+        b = foldChar(Character.toLowerCase(b));
+        String[] rows = english ? EN_NEIGHBORS : RU_NEIGHBORS;
+        int ar = -1, ac = -1, br = -1, bc = -1;
+        for (int r = 0; r < rows.length; r++) {
+            int ia = rows[r].indexOf(a);
+            int ib = rows[r].indexOf(b);
+            if (ia >= 0) { ar = r; ac = ia; }
+            if (ib >= 0) { br = r; bc = ib; }
+        }
+        if (ar < 0 || br < 0) return false;
+        return Math.abs(ar - br) <= 1 && Math.abs(ac - bc) <= 1;
     }
 
     /** Last completed word before the current (possibly partial) token. */
@@ -297,9 +522,7 @@ public final class WordDictionary {
         if (sentenceBefore == null || sentenceBefore.isEmpty()) return "";
         String s = sentenceBefore;
         int end = s.length() - 1;
-        // skip trailing partial word letters
         while (end >= 0 && isWordChar(s.charAt(end))) end--;
-        // skip spaces / punct between words
         while (end >= 0 && !isWordChar(s.charAt(end))) end--;
         if (end < 0) return "";
         int start = end;
@@ -307,12 +530,41 @@ public final class WordDictionary {
         return s.substring(start + 1, end + 1).toLowerCase(Locale.ROOT);
     }
 
-    private static boolean isWordChar(char c) {
+    static String previousWordBefore(String sentenceBefore, String prev, String currentPrefix) {
+        if (sentenceBefore == null || sentenceBefore.isEmpty() || prev == null || prev.isEmpty()) {
+            return "";
+        }
+        String s = sentenceBefore;
+        int end = s.length() - 1;
+        if (currentPrefix != null && !currentPrefix.isEmpty()) {
+            while (end >= 0 && isWordChar(s.charAt(end))) end--;
+        }
+        while (end >= 0 && !isWordChar(s.charAt(end))) end--;
+        // skip the previous word itself
+        while (end >= 0 && isWordChar(s.charAt(end))) end--;
+        while (end >= 0 && !isWordChar(s.charAt(end))) end--;
+        if (end < 0) return "";
+        int start = end;
+        while (start >= 0 && isWordChar(s.charAt(start))) start--;
+        return s.substring(start + 1, end + 1).toLowerCase(Locale.ROOT);
+    }
+
+    static boolean isWordChar(char c) {
         return Character.isLetter(c) || c == '\'' || c == '-' || c == 'ё' || c == 'Ё';
     }
 
+    static String fold(String s) {
+        if (s == null) return "";
+        return s.replace('ё', 'е').replace('Ё', 'е');
+    }
+
+    static char foldChar(char c) {
+        if (c == 'ё' || c == 'Ё') return 'е';
+        return Character.toLowerCase(c);
+    }
+
     /** Levenshtein capped at maxDist; returns -1 if over. */
-    private static int editDistance(String a, String b, int maxDist) {
+    static int editDistance(String a, String b, int maxDist) {
         int n = a.length();
         int m = b.length();
         if (Math.abs(n - m) > maxDist) return -1;
@@ -339,9 +591,11 @@ public final class WordDictionary {
     private static final class Scored {
         final String word;
         final float score;
-        Scored(String word, float score) {
+        final int kind;
+        Scored(String word, float score, int kind) {
             this.word = word;
             this.score = score;
+            this.kind = kind;
         }
     }
 }
