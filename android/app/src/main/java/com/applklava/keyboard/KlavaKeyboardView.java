@@ -150,8 +150,18 @@ public class KlavaKeyboardView extends View {
     private float downX, downY;
     private boolean spaceTracking;
     private boolean spaceSwiped;
+    private float spaceDragDx;
+    private long spaceDownAt;
     private String langToast;
     private long langToastUntil;
+
+    /** SwiftKey-style layout swap: short slide + fade after a spacebar swipe. */
+    private final List<Key> outgoingKeys = new ArrayList<>();
+    private boolean layoutAnimating;
+    private float layoutAnimT;
+    private float layoutAnimDir;
+    private long layoutAnimStart;
+    private long langStripUntil;
 
     private float suggestH;
     private float keyboardH;
@@ -193,6 +203,28 @@ public class KlavaKeyboardView extends View {
             chosenKey = null;
             pressedKey = null;
             langToast = null;
+            invalidate();
+        }
+    };
+    private final Runnable layoutAnimTick = new Runnable() {
+        @Override public void run() {
+            if (!layoutAnimating) return;
+            float t = (SystemClock.uptimeMillis() - layoutAnimStart) / 180f;
+            if (t >= 1f) {
+                layoutAnimating = false;
+                layoutAnimT = 1f;
+                outgoingKeys.clear();
+                invalidate();
+                return;
+            }
+            layoutAnimT = t;
+            invalidate();
+            handler.postDelayed(this, 16);
+        }
+    };
+    private final Runnable langStripClear = new Runnable() {
+        @Override public void run() {
+            langStripUntil = 0;
             invalidate();
         }
     };
@@ -473,6 +505,17 @@ public class KlavaKeyboardView extends View {
         canvas.drawRect(0, 0, getWidth(), suggestH, barPaint);
         canvas.drawLine(0, suggestH, getWidth(), suggestH, dividerPaint);
         long now = SystemClock.uptimeMillis();
+        if (layoutAnimating && !outgoingKeys.isEmpty()) {
+            float fadeOut = 1f - layoutAnimT;
+            float slide = dp(18) * layoutAnimT * layoutAnimDir;
+            drawKeyList(canvas, outgoingKeys, fadeOut, -slide, now, true);
+            drawKeyList(canvas, keys, layoutAnimT, slide * 0.35f, now, false);
+        } else {
+            drawKeyList(canvas, keys, 1f, 0f, now, false);
+        }
+        if ((spaceTracking && Math.abs(spaceDragDx) > dp(6)) || now < langStripUntil) {
+            drawLanguageStrip(canvas, now);
+        }
 
         boolean sysPress = systemBtnPressed || zoneFrozen;
         canvas.drawRoundRect(systemBtn, dp(8), dp(8), sysPress ? keyPressPaint : chipPaint);
@@ -492,29 +535,6 @@ public class KlavaKeyboardView extends View {
             tp.setTextSize(dp(14));
             float ty = r.centerY() - (tp.descent() + tp.ascent()) / 2f;
             canvas.drawText(ellipsize(suggestWords.get(i), tp, r.width() - dp(10)), r.centerX(), ty, tp);
-        }
-
-        float radius = dp(6);
-        for (Key k : keys) {
-            boolean press = k == pressedKey || (k == chosenKey && now < flashUntil);
-            Paint fill = fillFor(k, press);
-            canvas.drawRoundRect(k.bounds, radius, radius, fill);
-
-            String draw = displayLabel(k.label);
-            boolean shiftGlyph = "⇧".equals(k.label) && (shift || caps);
-            Paint tp;
-            if ("␣".equals(k.label)) tp = hintPaint;
-            else if (shiftGlyph) {
-                tp = specialPaint;
-                tp.setColor(0xFF1C1C1E);
-            } else if (isSpecial(k.label)) tp = specialPaint;
-            else tp = textPaint;
-            if (!shiftGlyph) {
-                specialPaint.setColor(0xFFE5E5EA);
-            }
-            tp.setTextSize(textSizeFor(k.label));
-            float textY = k.cy - (tp.descent() + tp.ascent()) / 2f;
-            canvas.drawText(draw, k.cx, textY, tp);
         }
 
         if (langToast != null && now < langToastUntil) {
@@ -577,6 +597,8 @@ public class KlavaKeyboardView extends View {
                 downY = event.getY(idx);
                 spaceSwiped = false;
                 spaceTracking = false;
+                spaceDragDx = 0f;
+                spaceDownAt = SystemClock.uptimeMillis();
                 backspaceTracking = false;
                 backspaceDidFull = false;
                 systemBtnPressed = false;
@@ -620,14 +642,11 @@ public class KlavaKeyboardView extends View {
                 float y = event.getY(idx);
 
                 if (spaceTracking) {
-                    float dx = x - downX;
-                    if (Math.abs(dx) > dp(36)) {
+                    spaceDragDx = x - downX;
+                    if (Math.abs(spaceDragDx) > dp(28)) {
                         spaceSwiped = true;
-                        langToast = english ? "Русский" : "English";
-                        langToastUntil = SystemClock.uptimeMillis() + 900;
-                        scheduleFlashClear(900);
-                        invalidate();
                     }
+                    invalidate();
                     return true;
                 }
 
@@ -712,13 +731,18 @@ public class KlavaKeyboardView extends View {
 
                 if (spaceTracking) {
                     float dx = x - downX;
-                    if (spaceSwiped || Math.abs(dx) > dp(36)) {
-                        toggleLanguage();
-                    } else {
-                        commitAt(downX, downY);
-                    }
+                    long dt = Math.max(1L, SystemClock.uptimeMillis() - spaceDownAt);
+                    float speed = Math.abs(dx) / dt;
+                    boolean swipe = spaceSwiped || Math.abs(dx) > dp(36)
+                            || (Math.abs(dx) > dp(18) && speed > 0.45f);
                     spaceTracking = false;
                     spaceSwiped = false;
+                    if (swipe) {
+                        startLanguageSwitch(dx < 0 ? -1f : 1f);
+                    } else {
+                        spaceDragDx = 0f;
+                        commitAt(downX, downY);
+                    }
                     invalidate();
                     return true;
                 }
@@ -745,6 +769,7 @@ public class KlavaKeyboardView extends View {
                 pressedKey = null;
                 spaceTracking = false;
                 spaceSwiped = false;
+                spaceDragDx = 0f;
                 backspaceTracking = false;
                 backspaceDidFull = false;
                 systemBtnPressed = false;
@@ -776,17 +801,173 @@ public class KlavaKeyboardView extends View {
         refreshSuggestions();
     }
 
-    private void toggleLanguage() {
+    private void startLanguageSwitch(float dir) {
+        outgoingKeys.clear();
+        for (Key k : keys) {
+            outgoingKeys.add(copyKey(k));
+        }
         english = !english;
         saveLang();
         shift = false;
         page = 0;
-        langToast = english ? "English" : "Русский";
-        langToastUntil = SystemClock.uptimeMillis() + 900;
-        scheduleFlashClear(900);
-        relayout();
+        spaceDragDx = 0f;
+        layoutAnimDir = dir;
+        layoutAnimating = true;
+        layoutAnimT = 0f;
+        layoutAnimStart = SystemClock.uptimeMillis();
+        langStripUntil = layoutAnimStart + 520;
+        handler.removeCallbacks(layoutAnimTick);
+        handler.removeCallbacks(langStripClear);
+        handler.post(layoutAnimTick);
+        handler.postDelayed(langStripClear, 520);
+        if (getWidth() > 0) {
+            layoutKeys(getWidth(), (int) keyboardH);
+            layoutSuggestionHits();
+        }
         refreshSuggestions();
         invalidate();
+    }
+
+    private static Key copyKey(Key src) {
+        Key k = new Key();
+        k.label = src.label;
+        k.bounds.set(src.bounds);
+        k.cx = src.cx;
+        k.cy = src.cy;
+        k.halfW = src.halfW;
+        k.halfH = src.halfH;
+        return k;
+    }
+
+    private static String langName(boolean en) {
+        return en ? "English" : "Русский";
+    }
+
+    private void drawKeyList(Canvas canvas, List<Key> list, float alpha, float dx, long now, boolean outgoing) {
+        if (alpha <= 0.01f) return;
+        int a = Math.max(0, Math.min(255, Math.round(alpha * 255f)));
+        float radius = dp(6);
+        canvas.save();
+        canvas.translate(dx, 0);
+        for (Key k : list) {
+            boolean press = !outgoing && (k == pressedKey || (k == chosenKey && now < flashUntil));
+            Paint fill = fillFor(k, press);
+            int oldFill = fill.getAlpha();
+            fill.setAlpha(a);
+            canvas.drawRoundRect(k.bounds, radius, radius, fill);
+            fill.setAlpha(oldFill);
+
+            if ("␣".equals(k.label)) {
+                drawSpaceContents(canvas, k, a, outgoing);
+                continue;
+            }
+
+            String draw = displayLabel(k.label);
+            boolean shiftGlyph = "⇧".equals(k.label) && (shift || caps) && !outgoing;
+            Paint tp;
+            if (shiftGlyph) {
+                tp = specialPaint;
+                tp.setColor(0xFF1C1C1E);
+            } else if (isSpecial(k.label)) {
+                tp = specialPaint;
+            } else {
+                tp = textPaint;
+            }
+            if (!shiftGlyph) specialPaint.setColor(0xFFE5E5EA);
+            tp.setTextSize(textSizeFor(k.label));
+            int old = tp.getAlpha();
+            tp.setAlpha(a);
+            float textY = k.cy - (tp.descent() + tp.ascent()) / 2f;
+            canvas.drawText(draw, k.cx, textY, tp);
+            tp.setAlpha(old);
+        }
+        canvas.restore();
+    }
+
+    private void drawSpaceContents(Canvas canvas, Key k, int alpha, boolean outgoing) {
+        canvas.save();
+        canvas.clipRect(k.bounds.left + dp(4), k.bounds.top, k.bounds.right - dp(4), k.bounds.bottom);
+
+        hintPaint.setTextSize(dp(13));
+        int old = hintPaint.getAlpha();
+        hintPaint.setAlpha(alpha);
+        float textY = k.cy - (hintPaint.descent() + hintPaint.ascent()) / 2f;
+
+        boolean dragging = spaceTracking && !outgoing && !layoutAnimating;
+        float span = Math.max(dp(72), k.bounds.width() * 0.55f);
+        float drag = dragging ? spaceDragDx : 0f;
+        if (drag > span) drag = span;
+        if (drag < -span) drag = -span;
+
+        String current = langName(outgoing ? !english : english);
+        String other = langName(outgoing ? english : !english);
+        // Finger drag slides the current language out and the other one in.
+        canvas.drawText(current, k.cx + drag, textY, hintPaint);
+        if (dragging && Math.abs(drag) > dp(4)) {
+            float otherX = drag < 0 ? k.cx + drag + span : k.cx + drag - span;
+            canvas.drawText(other, otherX, textY, hintPaint);
+        }
+
+        hintPaint.setAlpha(Math.round(alpha * 0.7f));
+        hintPaint.setTextSize(dp(12));
+        canvas.drawText("‹", k.bounds.left + dp(12), textY, hintPaint);
+        canvas.drawText("›", k.bounds.right - dp(12), textY, hintPaint);
+        hintPaint.setAlpha(old);
+        canvas.restore();
+    }
+
+    private void drawLanguageStrip(Canvas canvas, long now) {
+        Key space = null;
+        for (Key k : keys) {
+            if ("␣".equals(k.label)) {
+                space = k;
+                break;
+            }
+        }
+        if (space == null) return;
+
+        boolean previewOther = spaceTracking && Math.abs(spaceDragDx) > dp(18);
+        String current = langName(english);
+        String other = langName(!english);
+        // Pair sits like SwiftKey: outgoing language on the swipe side, incoming beside it.
+        String leftLabel = spaceDragDx > 0 ? current : other;
+        String rightLabel = spaceDragDx > 0 ? other : current;
+        if (!spaceTracking) {
+            leftLabel = langName(!english);
+            rightLabel = langName(english);
+        }
+
+        hintPaint.setTextSize(dp(12));
+        float padX = dp(10);
+        float gap = dp(12);
+        float leftW = hintPaint.measureText(leftLabel);
+        float rightW = hintPaint.measureText(rightLabel);
+        float w = leftW + rightW + gap + dp(44);
+        float h = dp(24);
+        float cx = space.cx;
+        // SwiftKey-style pill sits on the letter row just above the spacebar.
+        float rowGap = dp(5);
+        float rowH = space.bounds.height();
+        float top = space.bounds.top - rowGap - rowH / 2f - h / 2f;
+        RectF box = new RectF(cx - w / 2f, top, cx + w / 2f, top + h);
+        int oldChip = chipPaint.getAlpha();
+        chipPaint.setAlpha(spaceTracking ? 220 : 200);
+        canvas.drawRoundRect(box, dp(8), dp(8), chipPaint);
+        chipPaint.setAlpha(oldChip);
+
+        float ty = box.centerY() - (hintPaint.descent() + hintPaint.ascent()) / 2f;
+        int old = hintPaint.getAlpha();
+        hintPaint.setAlpha(220);
+        canvas.drawText("‹", box.left + padX, ty, hintPaint);
+        canvas.drawText("›", box.right - padX, ty, hintPaint);
+
+        boolean highlightOther = previewOther || !spaceTracking;
+        float pairLeft = box.centerX() - (leftW + rightW + gap) / 2f;
+        hintPaint.setAlpha(highlightOther ? 150 : 240);
+        canvas.drawText(leftLabel, pairLeft + leftW / 2f, ty, hintPaint);
+        hintPaint.setAlpha(highlightOther ? 240 : 150);
+        canvas.drawText(rightLabel, pairLeft + leftW + gap + rightW / 2f, ty, hintPaint);
+        hintPaint.setAlpha(old);
     }
 
     private void commitAt(float x, float y) {

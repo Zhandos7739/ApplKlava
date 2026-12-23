@@ -13,7 +13,6 @@
     --text: #f2f2f7;
     --muted: #aeaeb2;
     --line: #3a3a3c;
-    --press: #636366;
   }
   * { box-sizing: border-box; }
   body {
@@ -31,6 +30,7 @@
     border-radius: 22px;
     overflow: hidden;
     border: 1px solid #333;
+    position: relative;
   }
   .field {
     min-height: 54px;
@@ -41,56 +41,55 @@
   }
   .caret { border-left: 1.5px solid #fff; margin-left: 1px; }
   .typed { text-decoration: underline; text-underline-offset: 3px; color: #d1d1d6; }
-  .kb { background: var(--bg); padding: 0 5px 10px; }
+  .kb { background: var(--bg); padding: 0 5px 10px; position: relative; }
   .sug {
-    display: flex;
-    align-items: stretch;
-    height: 40px;
+    display: flex; align-items: stretch; height: 40px;
     border-bottom: 1px solid var(--line);
-    margin: 0 -5px 6px;
-    padding: 5px 6px;
-    gap: 4px;
+    margin: 0 -5px 6px; padding: 5px 6px; gap: 4px;
   }
   .sys {
-    flex: 0 0 58px;
-    background: var(--fn);
-    border-radius: 8px;
-    display: grid;
-    place-items: center;
-    font-size: 12px;
-    color: var(--text);
+    flex: 0 0 58px; background: var(--fn); border-radius: 8px;
+    display: grid; place-items: center; font-size: 12px;
   }
-  .slot {
-    flex: 1;
-    display: grid;
-    place-items: center;
-    font-size: 14px;
-    position: relative;
-  }
+  .slot { flex: 1; display: grid; place-items: center; font-size: 14px; position: relative; }
   .slot + .slot::before {
-    content: "";
-    position: absolute;
-    left: 0; top: 6px; bottom: 6px;
-    width: 1px;
-    background: var(--line);
+    content: ""; position: absolute; left: 0; top: 6px; bottom: 6px;
+    width: 1px; background: var(--line);
   }
   .slot.correct { font-weight: 600; }
-  .slot.typed { color: #d1d1d6; text-decoration: underline; text-underline-offset: 3px; }
   .row { display: flex; gap: 5px; margin: 5px 0; }
   .row.inset { padding: 0 14px; }
   .k {
-    flex: 1;
-    height: 38px;
-    background: var(--key);
-    color: var(--text);
-    border-radius: 6px;
-    display: grid;
-    place-items: center;
-    font-size: 16px;
+    flex: 1; height: 38px; background: var(--key); color: var(--text);
+    border-radius: 6px; display: grid; place-items: center; font-size: 16px;
   }
   .fn { background: var(--fn); font-size: 14px; color: #e5e5ea; }
   .enter { background: var(--enter); }
-  .space { flex: 4.6; color: var(--muted); font-size: 13px; }
+  .space {
+    flex: 4.6; color: var(--muted); font-size: 13px; position: relative;
+    overflow: hidden; user-select: none; touch-action: none;
+  }
+  .space .lab {
+    position: absolute; inset: 0; display: grid; place-items: center;
+    transition: none;
+  }
+  .space .chev {
+    position: absolute; top: 50%; transform: translateY(-50%);
+    color: #8e8e93; font-size: 12px;
+  }
+  .space .chev.l { left: 8px; }
+  .space .chev.r { right: 8px; }
+  .strip {
+    position: absolute; left: 50%; transform: translateX(-50%);
+    bottom: 60px; display: none; align-items: center; gap: 8px;
+    background: rgba(44, 44, 46, 0.92); color: #f2f2f7; border-radius: 8px;
+    padding: 4px 10px; font-size: 12px; z-index: 3; white-space: nowrap;
+    pointer-events: none;
+  }
+  .strip.on { display: flex; }
+  .strip .dim { color: #8e8e93; }
+  .keys { transition: opacity 0.18s linear, transform 0.18s linear; }
+  .keys.out { opacity: 0; }
   .cap { font-size: 12px; color: #888; padding: 8px 12px 10px; background: #000; }
 </style>
 </head>
@@ -108,12 +107,15 @@
           <div class="slot">день</div>
           <div class="slot">дети</div>
         </div>
-        <div class="row"><div class="k">й</div><div class="k">ц</div><div class="k">у</div><div class="k">к</div><div class="k">е</div><div class="k">н</div><div class="k">г</div><div class="k">ш</div><div class="k">щ</div><div class="k">з</div><div class="k">х</div></div>
-        <div class="row"><div class="k">ф</div><div class="k">ы</div><div class="k">в</div><div class="k">а</div><div class="k">п</div><div class="k">р</div><div class="k">о</div><div class="k">л</div><div class="k">д</div><div class="k">ж</div><div class="k">э</div></div>
-        <div class="row"><div class="k fn">⇧</div><div class="k">я</div><div class="k">ч</div><div class="k">с</div><div class="k">м</div><div class="k">и</div><div class="k">т</div><div class="k">ь</div><div class="k">б</div><div class="k">ю</div><div class="k fn">⌫</div></div>
-        <div class="row"><div class="k fn">123</div><div class="k">,</div><div class="k space">Русский</div><div class="k">.</div><div class="k fn enter">↵</div></div>
+        <div class="keys">
+          <div class="row"><div class="k">й</div><div class="k">ц</div><div class="k">у</div><div class="k">к</div><div class="k">е</div><div class="k">н</div><div class="k">г</div><div class="k">ш</div><div class="k">щ</div><div class="k">з</div><div class="k">х</div></div>
+          <div class="row"><div class="k">ф</div><div class="k">ы</div><div class="k">в</div><div class="k">а</div><div class="k">п</div><div class="k">р</div><div class="k">о</div><div class="k">л</div><div class="k">д</div><div class="k">ж</div><div class="k">э</div></div>
+          <div class="row"><div class="k fn">⇧</div><div class="k">я</div><div class="k">ч</div><div class="k">с</div><div class="k">м</div><div class="k">и</div><div class="k">т</div><div class="k">ь</div><div class="k">б</div><div class="k">ю</div><div class="k fn">⌫</div></div>
+        </div>
+        <div class="row"><div class="k fn">123</div><div class="k">,</div><div class="k space" data-space="ru"><span class="chev l">‹</span><span class="lab cur">Русский</span><span class="lab oth" style="opacity:0">English</span><span class="chev r">›</span></div><div class="k">.</div><div class="k fn enter">↵</div></div>
+        <div class="strip"><span>‹</span><span class="a">Русский</span><span class="b dim">English</span><span>›</span></div>
       </div>
-      <div class="cap">RU · подсказки по предложению</div>
+      <div class="cap">RU · свайп по пробелу меняет язык</div>
     </div>
   </div>
 
@@ -127,10 +129,13 @@
           <div class="slot">about</div>
           <div class="slot">and</div>
         </div>
-        <div class="row"><div class="k">q</div><div class="k">w</div><div class="k">e</div><div class="k">r</div><div class="k">t</div><div class="k">y</div><div class="k">u</div><div class="k">i</div><div class="k">o</div><div class="k">p</div></div>
-        <div class="row inset"><div class="k">a</div><div class="k">s</div><div class="k">d</div><div class="k">f</div><div class="k">g</div><div class="k">h</div><div class="k">j</div><div class="k">k</div><div class="k">l</div></div>
-        <div class="row"><div class="k fn">⇧</div><div class="k">z</div><div class="k">x</div><div class="k">c</div><div class="k">v</div><div class="k">b</div><div class="k">n</div><div class="k">m</div><div class="k fn">⌫</div></div>
-        <div class="row"><div class="k fn">123</div><div class="k">,</div><div class="k space">English</div><div class="k">.</div><div class="k fn enter">↵</div></div>
+        <div class="keys">
+          <div class="row"><div class="k">q</div><div class="k">w</div><div class="k">e</div><div class="k">r</div><div class="k">t</div><div class="k">y</div><div class="k">u</div><div class="k">i</div><div class="k">o</div><div class="k">p</div></div>
+          <div class="row inset"><div class="k">a</div><div class="k">s</div><div class="k">d</div><div class="k">f</div><div class="k">g</div><div class="k">h</div><div class="k">j</div><div class="k">k</div><div class="k">l</div></div>
+          <div class="row"><div class="k fn">⇧</div><div class="k">z</div><div class="k">x</div><div class="k">c</div><div class="k">v</div><div class="k">b</div><div class="k">n</div><div class="k">m</div><div class="k fn">⌫</div></div>
+        </div>
+        <div class="row"><div class="k fn">123</div><div class="k">,</div><div class="k space" data-space="en"><span class="chev l">‹</span><span class="lab cur">English</span><span class="lab oth" style="opacity:0">Русский</span><span class="chev r">›</span></div><div class="k">.</div><div class="k fn enter">↵</div></div>
+        <div class="strip"><span>‹</span><span class="a">English</span><span class="b dim">Русский</span><span>›</span></div>
       </div>
       <div class="cap">EN · QWERTY</div>
     </div>
@@ -140,13 +145,11 @@
     <div class="phone" id="num">
       <div class="field">заказ 2<span class="caret"></span></div>
       <div class="kb">
-        <div class="sug">
-          <div class="sys">Обыч.</div>
-        </div>
+        <div class="sug"><div class="sys">Обыч.</div></div>
         <div class="row"><div class="k">1</div><div class="k">2</div><div class="k">3</div><div class="k">4</div><div class="k">5</div><div class="k">6</div><div class="k">7</div><div class="k">8</div><div class="k">9</div><div class="k">0</div></div>
         <div class="row"><div class="k">-</div><div class="k">/</div><div class="k">:</div><div class="k">;</div><div class="k">(</div><div class="k">)</div><div class="k">$</div><div class="k">&amp;</div><div class="k">@</div><div class="k">"</div></div>
         <div class="row"><div class="k fn">#+=</div><div class="k">.</div><div class="k">,</div><div class="k">?</div><div class="k">!</div><div class="k">'</div><div class="k">#</div><div class="k">%</div><div class="k">*</div><div class="k fn">⌫</div></div>
-        <div class="row"><div class="k fn">ABC</div><div class="k">+</div><div class="k space">Русский</div><div class="k">=</div><div class="k fn enter">↵</div></div>
+        <div class="row"><div class="k fn">ABC</div><div class="k">+</div><div class="k space"><span class="chev l">‹</span><span class="lab cur">Русский</span><span class="chev r">›</span></div><div class="k">=</div><div class="k fn enter">↵</div></div>
       </div>
       <div class="cap">123 · цифры и символы</div>
     </div>
@@ -165,7 +168,7 @@
         <div class="row"><div class="k">й</div><div class="k">ц</div><div class="k">у</div><div class="k">к</div><div class="k">е</div><div class="k">н</div><div class="k">г</div><div class="k">ш</div><div class="k">щ</div><div class="k">з</div><div class="k">х</div></div>
         <div class="row"><div class="k">ф</div><div class="k">ы</div><div class="k">в</div><div class="k">а</div><div class="k">п</div><div class="k">р</div><div class="k">о</div><div class="k">л</div><div class="k">д</div><div class="k">ж</div><div class="k">э</div></div>
         <div class="row"><div class="k fn">⇧</div><div class="k">я</div><div class="k">ч</div><div class="k">с</div><div class="k">м</div><div class="k">и</div><div class="k">т</div><div class="k">ь</div><div class="k">б</div><div class="k">ю</div><div class="k fn">⌫</div></div>
-        <div class="row"><div class="k fn">123</div><div class="k">,</div><div class="k space">Русский</div><div class="k">.</div><div class="k fn enter">↵</div></div>
+        <div class="row"><div class="k fn">123</div><div class="k">,</div><div class="k space"><span class="chev l">‹</span><span class="lab cur">Русский</span><span class="chev r">›</span></div><div class="k">.</div><div class="k fn enter">↵</div></div>
       </div>
       <div class="cap">исправление опечатки · Фикс.</div>
     </div>
@@ -173,14 +176,134 @@
 
 </div>
 <script>
-  const view = new URLSearchParams(location.search).get("view");
+  const params = new URLSearchParams(location.search);
+  const view = params.get("view");
+  const frame = params.get("frame");
+
+  const RU_KEYS = '<div class="row"><div class="k">й</div><div class="k">ц</div><div class="k">у</div><div class="k">к</div><div class="k">е</div><div class="k">н</div><div class="k">г</div><div class="k">ш</div><div class="k">щ</div><div class="k">з</div><div class="k">х</div></div><div class="row"><div class="k">ф</div><div class="k">ы</div><div class="k">в</div><div class="k">а</div><div class="k">п</div><div class="k">р</div><div class="k">о</div><div class="k">л</div><div class="k">д</div><div class="k">ж</div><div class="k">э</div></div><div class="row"><div class="k fn">⇧</div><div class="k">я</div><div class="k">ч</div><div class="k">с</div><div class="k">м</div><div class="k">и</div><div class="k">т</div><div class="k">ь</div><div class="k">б</div><div class="k">ю</div><div class="k fn">⌫</div></div>';
+  const EN_KEYS = '<div class="row"><div class="k">q</div><div class="k">w</div><div class="k">e</div><div class="k">r</div><div class="k">t</div><div class="k">y</div><div class="k">u</div><div class="k">i</div><div class="k">o</div><div class="k">p</div></div><div class="row inset"><div class="k">a</div><div class="k">s</div><div class="k">d</div><div class="k">f</div><div class="k">g</div><div class="k">h</div><div class="k">j</div><div class="k">k</div><div class="k">l</div></div><div class="row"><div class="k fn">⇧</div><div class="k">z</div><div class="k">x</div><div class="k">c</div><div class="k">v</div><div class="k">b</div><div class="k">n</div><div class="k">m</div><div class="k fn">⌫</div></div>';
+
+  function setLang(phone, lang) {
+    const space = phone.querySelector(".space");
+    const keys = phone.querySelector(".keys");
+    const cur = space && space.querySelector(".cur");
+    const oth = space && space.querySelector(".oth");
+    const slots = phone.querySelectorAll(".slot");
+    if (!space || !cur || !oth) return;
+    const en = lang === "en";
+    space.dataset.space = en ? "en" : "ru";
+    cur.textContent = en ? "English" : "Русский";
+    oth.textContent = en ? "Русский" : "English";
+    oth.style.opacity = "0";
+    cur.style.transform = "";
+    oth.style.transform = "";
+    if (keys) keys.innerHTML = en ? EN_KEYS : RU_KEYS;
+    if (slots.length >= 3) {
+      slots[0].textContent = en ? "are" : "дела";
+      slots[1].textContent = en ? "about" : "день";
+      slots[2].textContent = en ? "and" : "дети";
+    }
+    const cap = phone.querySelector(".cap");
+    if (cap && !params.get("frame")) {
+      cap.textContent = en ? "EN · QWERTY" : "RU · свайп по пробелу меняет язык";
+    }
+  }
+
+  function applyFrame(phone, kind) {
+    const space = phone.querySelector(".space");
+    const strip = phone.querySelector(".strip");
+    const cur = space && space.querySelector(".cur");
+    const oth = space && space.querySelector(".oth");
+    if (!space || !strip || !cur || !oth) return;
+    if (kind === "mid-ru") {
+      cur.style.transform = "translateX(-46px)";
+      oth.style.opacity = "1";
+      oth.style.transform = "translateX(42px)";
+      strip.classList.add("on");
+      strip.querySelector(".a").textContent = "Русский";
+      strip.querySelector(".b").textContent = "English";
+      strip.querySelector(".a").classList.add("dim");
+      strip.querySelector(".b").classList.remove("dim");
+    } else if (kind === "mid-en") {
+      cur.style.transform = "translateX(46px)";
+      oth.style.opacity = "1";
+      oth.style.transform = "translateX(-42px)";
+      strip.classList.add("on");
+      strip.querySelector(".a").textContent = "English";
+      strip.querySelector(".b").textContent = "Русский";
+      strip.querySelector(".a").classList.add("dim");
+      strip.querySelector(".b").classList.remove("dim");
+    } else if (kind === "after-en") {
+      setLang(phone, "en");
+      strip.classList.remove("on");
+      phone.querySelector(".cap").textContent = "после свайпа · English";
+    } else if (kind === "after-ru") {
+      setLang(phone, "ru");
+      strip.classList.remove("on");
+      phone.querySelector(".cap").textContent = "после свайпа · Русский";
+    }
+  }
+
   if (view) {
     document.querySelectorAll(".phone").forEach((p) => {
       p.parentElement.style.display = p.id === view ? "" : "none";
     });
     document.body.style.padding = "8px";
     document.querySelector("h1").style.display = "none";
+    const phone = document.getElementById(view);
+    if (phone && frame) applyFrame(phone, frame);
   }
+
+  document.querySelectorAll(".space[data-space]").forEach((space) => {
+    let downX = 0, dragging = false;
+    const phone = space.closest(".phone");
+    const cur = space.querySelector(".cur");
+    const oth = space.querySelector(".oth");
+    const strip = phone.querySelector(".strip");
+    space.addEventListener("pointerdown", (e) => {
+      dragging = true;
+      downX = e.clientX;
+      space.setPointerCapture(e.pointerId);
+    });
+    space.addEventListener("pointermove", (e) => {
+      if (!dragging) return;
+      const dx = e.clientX - downX;
+      cur.style.transform = "translateX(" + dx + "px)";
+      oth.style.opacity = Math.min(1, Math.abs(dx) / 36);
+      oth.style.transform = "translateX(" + (dx + (dx < 0 ? 90 : -90)) + "px)";
+      if (Math.abs(dx) > 8) strip.classList.add("on");
+    });
+    space.addEventListener("pointerup", (e) => {
+      if (!dragging) return;
+      dragging = false;
+      const dx = e.clientX - downX;
+      cur.style.transform = "";
+      oth.style.opacity = "0";
+      oth.style.transform = "";
+      if (Math.abs(dx) > 36) {
+        const keys = phone.querySelector(".keys");
+        const toEn = space.dataset.space === "ru";
+        if (keys) {
+          keys.style.opacity = "0";
+          keys.style.transform = "translateX(" + (dx < 0 ? "-12px" : "12px") + ")";
+          setTimeout(() => {
+            setLang(phone, toEn ? "en" : "ru");
+            keys.style.opacity = "1";
+            keys.style.transform = "";
+          }, 160);
+        } else {
+          setLang(phone, toEn ? "en" : "ru");
+        }
+        strip.querySelector(".a").textContent = toEn ? "Русский" : "English";
+        strip.querySelector(".b").textContent = toEn ? "English" : "Русский";
+        strip.querySelector(".a").classList.add("dim");
+        strip.querySelector(".b").classList.remove("dim");
+        setTimeout(() => strip.classList.remove("on"), 520);
+      } else {
+        strip.classList.remove("on");
+      }
+    });
+  });
 </script>
 </body>
 </html>
