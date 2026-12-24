@@ -197,11 +197,26 @@
       <div class="kb">
         <div class="sug"><div class="sys">Обыч.</div></div>
         <div class="row"><div class="k">1</div><div class="k">2</div><div class="k">3</div><div class="k">4</div><div class="k">5</div><div class="k">6</div><div class="k">7</div><div class="k">8</div><div class="k">9</div><div class="k">0</div></div>
-        <div class="row"><div class="k">-</div><div class="k">/</div><div class="k">:</div><div class="k">;</div><div class="k">(</div><div class="k">)</div><div class="k">$</div><div class="k">&amp;</div><div class="k">@</div><div class="k">"</div></div>
+        <div class="row"><div class="k">-</div><div class="k">—</div><div class="k">/</div><div class="k">:</div><div class="k">;</div><div class="k">(</div><div class="k">)</div><div class="k">$</div><div class="k">&amp;</div><div class="k">@</div><div class="k">"</div></div>
         <div class="row"><div class="k fn">#+=</div><div class="k">.</div><div class="k">,</div><div class="k">?</div><div class="k">!</div><div class="k">'</div><div class="k">#</div><div class="k">%</div><div class="k">*</div><div class="k fn">⌫</div></div>
         <div class="row"><div class="k fn">ABC</div><div class="k">+</div><div class="k space"><span class="chev l">‹</span><span class="lab cur">Русский</span><span class="chev r">›</span></div><div class="k">=</div><div class="k fn enter">↵</div></div>
       </div>
       <div class="cap">123 · цифры и символы</div>
+    </div>
+  </div>
+
+  <div>
+    <div class="phone" id="dash">
+      <div class="field">текст <span class="caret"></span></div>
+      <div class="kb">
+        <div class="sug"><div class="sys">Обыч.</div></div>
+        <div class="row"><div class="k">1</div><div class="k">2</div><div class="k">3</div><div class="k">4</div><div class="k">5</div><div class="k">6</div><div class="k">7</div><div class="k">8</div><div class="k">9</div><div class="k">0</div></div>
+        <div class="row"><div class="k">-</div><div class="k">—</div><div class="k">/</div><div class="k">:</div><div class="k">;</div><div class="k">(</div><div class="k">)</div><div class="k">$</div><div class="k">&amp;</div><div class="k">@</div><div class="k">"</div></div>
+        <div class="row"><div class="k fn">#+=</div><div class="k">.</div><div class="k">,</div><div class="k">?</div><div class="k">!</div><div class="k">'</div><div class="k">#</div><div class="k">%</div><div class="k">*</div><div class="k fn">⌫</div></div>
+        <div class="row"><div class="k fn">ABC</div><div class="k">😊</div><div class="k space"><span class="chev l">‹</span><span class="lab cur">Русский</span><span class="chev r">›</span></div><div class="k">=</div><div class="k fn enter">↵</div></div>
+        <div class="popup on" id="dash-pop"><span style="padding:0 8px;background:#636366;border-radius:6px">—</span><span style="padding:0 8px;color:#aeaeb2">–</span></div>
+      </div>
+      <div class="cap">долгое нажатие · - → —</div>
     </div>
   </div>
 
@@ -379,6 +394,20 @@
     if (phone && frame) applyFrame(phone, frame);
     if (params.get("theme") === "light") {
       document.querySelectorAll(".phone").forEach((p) => p.classList.add("light"));
+    }
+    const dashPhone = document.getElementById("dash");
+    if (dashPhone && (!view || view === "dash")) {
+      const minus = [...dashPhone.querySelectorAll(".k")].find((k) => k.textContent === "-");
+      const pop = dashPhone.querySelector(".popup");
+      if (minus && pop) {
+        const kb = dashPhone.querySelector(".kb").getBoundingClientRect();
+        const r = minus.getBoundingClientRect();
+        pop.style.left = Math.max(6, r.left - kb.left) + "px";
+        // 123 page has an empty suggestion strip: keep the popup there so keys stay readable.
+        pop.style.top = "4px";
+        pop.style.minWidth = "72px";
+        pop.style.zIndex = "5";
+      }
     }
     const holdPhone = document.getElementById("hold");
     if (holdPhone && (!view || view === "hold")) {

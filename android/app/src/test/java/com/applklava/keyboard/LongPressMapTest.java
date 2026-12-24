@@ -35,6 +35,19 @@ public class LongPressMapTest {
     }
 
     @Test
+    public void hyphenHoldInsertsEmDash() {
+        assertEquals("—", LongPressMap.primary("-", false));
+        String[] alts = LongPressMap.alternates("-", false);
+        assertEquals("—", alts[0]);
+        assertTrue(alts.length >= 2);
+        String[] period = LongPressMap.alternates(".", false);
+        assertEquals("…", period[0]);
+        boolean hasDash = false;
+        for (String p : period) if ("—".equals(p)) hasDash = true;
+        assertTrue(hasDash);
+    }
+
+    @Test
     public void englishEOffersAccents() {
         String[] alts = LongPressMap.alternates("e", false);
         assertEquals("é", alts[0]);

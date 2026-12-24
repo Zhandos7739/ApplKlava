@@ -44,10 +44,12 @@ public final class LongPressMap {
             case 'e': return new String[]{"é", "è", "ê", "ë"};
             case 'E': return new String[]{"É", "È", "Ê", "Ë"};
             case ',': return new String[]{"!", "?", ";", ":"};
-            case '.': return new String[]{"…", "?", "!"};
+            case '.': return new String[]{"…", "?", "!", "—"};
             case '?': return new String[]{"¿"};
             case '!': return new String[]{"¡"};
-            case '-': return new String[]{"–", "—"};
+            case '-': return new String[]{"—", "–"};
+            case '—': return new String[]{"–", "-"};
+            case '–': return new String[]{"—", "-"};
             case '\'': return new String[]{"’", "\""};
             case '"': return new String[]{"“", "”", "«", "»"};
             default:
