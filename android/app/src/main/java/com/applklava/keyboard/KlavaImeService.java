@@ -133,6 +133,35 @@ public class KlavaImeService extends InputMethodService implements KlavaKeyboard
         if (keyboardView != null) keyboardView.refreshSuggestions();
     }
 
+    /** Delete one user-visible character, including emoji surrogate pairs. */
+    private static void deleteLastGrapheme(InputConnection ic) {
+        CharSequence before = ic.getTextBeforeCursor(16, 0);
+        if (before == null || before.length() == 0) {
+            ic.deleteSurroundingText(1, 0);
+            return;
+        }
+        int n = before.length();
+        int cut = n - 1;
+        if (cut > 0 && Character.isLowSurrogate(before.charAt(cut))
+                && Character.isHighSurrogate(before.charAt(cut - 1))) {
+            cut--;
+        }
+        // Variation selector / ZWJ sequences: keep deleting joiners with the glyph.
+        while (cut > 0) {
+            char c = before.charAt(cut - 1);
+            if (c == '\u200D' || c == '\uFE0F' || c == '\uFE0E') {
+                cut--;
+                if (cut > 0 && Character.isLowSurrogate(before.charAt(cut))
+                        && Character.isHighSurrogate(before.charAt(cut - 1))) {
+                    cut--;
+                }
+            } else {
+                break;
+            }
+        }
+        ic.deleteSurroundingText(n - cut, 0);
+    }
+
     @Override
     public void onKey(String label) {
         InputConnection ic = getCurrentInputConnection();
@@ -143,7 +172,7 @@ public class KlavaImeService extends InputMethodService implements KlavaKeyboard
             if (selected != null && selected.length() > 0) {
                 ic.commitText("", 1);
             } else {
-                ic.deleteSurroundingText(1, 0);
+                deleteLastGrapheme(ic);
             }
             if (keyboardView != null) keyboardView.refreshSuggestions();
             return;

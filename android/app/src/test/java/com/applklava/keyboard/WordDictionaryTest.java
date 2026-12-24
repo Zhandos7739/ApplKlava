@@ -120,6 +120,34 @@ public class WordDictionaryTest {
     }
 
     @Test
+    public void customWordIsSuggestedAndNotATypo() {
+        dict.setUserWords(java.util.Arrays.asList("апплклава", "nanoboard"));
+
+        assertTrue(dict.contains("апплклава", false));
+        assertTrue(dict.contains("nanoboard", true));
+        assertTrue(dict.isUserWord("апплклава", false));
+
+        List<String> ru = dict.suggestions("аппл", "", false, 3);
+        assertTrue(ru.toString(), ru.contains("апплклава"));
+
+        List<WordDictionary.Suggestion> exact = dict.suggestDetailed("апплклава", "это апплклава", false, 3);
+        assertFalse(exact.isEmpty());
+        assertEquals("апплклава", exact.get(0).word);
+        assertEquals(WordDictionary.KIND_TYPED, exact.get(0).kind);
+        for (int i = 1; i < exact.size(); i++) {
+            assertTrue(exact.get(i).word, exact.get(i).kind != WordDictionary.KIND_CORRECT);
+        }
+
+        List<String> en = dict.suggestions("nano", "", true, 3);
+        assertTrue(en.toString(), en.contains("nanoboard"));
+
+        dict.setUserWords(java.util.Collections.emptyList());
+        assertFalse(dict.contains("апплклава", false));
+        List<String> gone = dict.suggestions("аппл", "", false, 3);
+        assertFalse(gone.toString(), gone.contains("апплклава"));
+    }
+
+    @Test
     public void letterBoostStaysNormalized() {
         float ruO = dict.letterBoost('о', false);
         float enE = dict.letterBoost('e', true);

@@ -12,6 +12,7 @@ import android.os.SystemClock;
 import android.util.AttributeSet;
 import android.util.DisplayMetrics;
 import android.util.TypedValue;
+import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
@@ -51,14 +52,14 @@ public class KlavaKeyboardView extends View {
             {"й", "ц", "у", "к", "е", "н", "г", "ш", "щ", "з", "х"},
             {"ф", "ы", "в", "а", "п", "р", "о", "л", "д", "ж", "э"},
             {"⇧", "я", "ч", "с", "м", "и", "т", "ь", "б", "ю", "⌫"},
-            {"123", ",", "␣", ".", "↵"}
+            {"123", ",", "😊", "␣", ".", "↵"}
     };
 
     private static final String[][] LAYOUT_EN = {
             {"q", "w", "e", "r", "t", "y", "u", "i", "o", "p"},
             {"a", "s", "d", "f", "g", "h", "j", "k", "l"},
             {"⇧", "z", "x", "c", "v", "b", "n", "m", "⌫"},
-            {"123", ",", "␣", ".", "↵"}
+            {"123", ",", "😊", "␣", ".", "↵"}
     };
 
     private static final String[][] LAYOUT_NUM = {
@@ -66,17 +67,25 @@ public class KlavaKeyboardView extends View {
             {"1", "2", "3", "4", "5", "6", "7", "8", "9", "0"},
             {"-", "/", ":", ";", "(", ")", "$", "&", "@", "\""},
             {"#+=", ".", ",", "?", "!", "'", "#", "%", "*", "⌫"},
-            {"ABC", "+", "␣", "=", "↵"}
+            {"ABC", "😊", "␣", "=", "↵"}
     };
 
     private static final String[][] LAYOUT_SYM = {
             {"[", "]", "{", "}", "<", ">", "^", "~", "`", "\\"},
             {"€", "£", "¥", "₽", "•", "°", "_", "|", "№", "§"},
             {"123", "©", "®", "™", "✓", "π", "÷", "×", "⌫"},
-            {"ABC", "<", "␣", ">", "↵"}
+            {"ABC", "😊", "␣", ">", "↵"}
     };
 
-    /** 0 = letters, 1 = numbers, 2 = more symbols */
+    private static final String[][] LAYOUT_EMOJI = {
+            {"😀", "😃", "😄", "😁", "😆", "😅", "😂", "🤣"},
+            {"😊", "😇", "🙂", "😉", "😍", "🥰", "😘", "😋"},
+            {"😜", "😎", "🤩", "🥳", "😏", "😢", "😭", "😡"},
+            {"👍", "👎", "👏", "🙏", "💪", "❤", "🔥", "✨"},
+            {"ABC", "🎉", "␣", "💯", "⌫"}
+    };
+
+    /** 0 = letters, 1 = numbers, 2 = more symbols, 3 = emoji */
     private int page;
 
     private static final Map<String, Float> FREQ_RU = new HashMap<>();
@@ -145,6 +154,16 @@ public class KlavaKeyboardView extends View {
     private float freqWeight = 0.55f;
     private float speedForgive = 0.70f;
     private float calibRate = 0.12f;
+    private boolean hapticOn = true;
+    private boolean lightTheme;
+    private int specialTextColor = 0xFFE5E5EA;
+
+    private boolean altTracking;
+    private boolean altFired;
+    private Key altKey;
+    private String[] altChoices;
+    private int altIndex;
+    private float altDownX;
 
     private int activePointerId = MotionEvent.INVALID_POINTER_ID;
     private float downX, downY;
@@ -228,6 +247,21 @@ public class KlavaKeyboardView extends View {
             invalidate();
         }
     };
+    private final Runnable altLongPress = new Runnable() {
+        @Override public void run() {
+            if (!altTracking || altKey == null) return;
+            String base = LongPressMap.displayBase(altKey.label, shift || caps);
+            altChoices = LongPressMap.alternates(altKey.label, shift || caps);
+            if (altChoices.length == 0) {
+                altChoices = LongPressMap.alternates(base, false);
+            }
+            if (altChoices.length == 0) return;
+            altFired = true;
+            altIndex = 0;
+            hapticTap();
+            invalidate();
+        }
+    };
 
     public KlavaKeyboardView(Context context) {
         super(context);
@@ -251,44 +285,29 @@ public class KlavaKeyboardView extends View {
         Typeface sans = Typeface.create("sans-serif", Typeface.NORMAL);
         Typeface sansMed = Typeface.create("sans-serif-medium", Typeface.NORMAL);
 
-        bgPaint.setColor(0xFF1C1C1E);
-        barPaint.setColor(0xFF1C1C1E);
-        keyPaint.setColor(0xFF3A3A3C);
-        keyPressPaint.setColor(0xFF636366);
-        specialKeyPaint.setColor(0xFF2C2C2E);
-        enterKeyPaint.setColor(0xFF3D4C63);
-        spaceKeyPaint.setColor(0xFF3A3A3C);
-        shiftOnPaint.setColor(0xFFD0D0D2);
-        dividerPaint.setColor(0xFF3A3A3C);
         dividerPaint.setStrokeWidth(dp(1));
 
-        textPaint.setColor(0xFFF2F2F7);
         textPaint.setTextAlign(Paint.Align.CENTER);
         textPaint.setTypeface(sans);
-        specialPaint.setColor(0xFFE5E5EA);
         specialPaint.setTextAlign(Paint.Align.CENTER);
         specialPaint.setTypeface(sansMed);
-        hintPaint.setColor(0xFFAEAEB2);
         hintPaint.setTextAlign(Paint.Align.CENTER);
         hintPaint.setTypeface(sans);
-        chipPaint.setColor(0xFF2C2C2E);
-        chipTextPaint.setColor(0xFFF2F2F7);
         chipTextPaint.setTextAlign(Paint.Align.CENTER);
         chipTextPaint.setTypeface(sans);
-        typedTextPaint.setColor(0xFFD1D1D6);
         typedTextPaint.setTextAlign(Paint.Align.CENTER);
         typedTextPaint.setTypeface(sans);
         typedTextPaint.setUnderlineText(true);
-        correctTextPaint.setColor(0xFFFFFFFF);
         correctTextPaint.setTextAlign(Paint.Align.CENTER);
         correctTextPaint.setTypeface(sansMed);
-        langToastPaint.setColor(0xFFF2F2F7);
         langToastPaint.setTextAlign(Paint.Align.CENTER);
         langToastPaint.setTypeface(sansMed);
         langToastPaint.setTextSize(dp(15));
+        applyTheme();
 
         setClickable(true);
         setFocusable(false);
+        setHapticFeedbackEnabled(true);
 
         ViewCompat.setOnApplyWindowInsetsListener(this, (v, insets) -> {
             Insets bars = insets.getInsets(WindowInsetsCompat.Type.navigationBars());
@@ -336,6 +355,57 @@ public class KlavaKeyboardView extends View {
         biasX = prefs.getFloat("biasX", 0f);
         biasY = prefs.getFloat("biasY", 0f);
         english = prefs.getBoolean("english", false);
+        hapticOn = prefs.getBoolean("haptic", true);
+        lightTheme = prefs.getBoolean("lightTheme", false);
+        dict.setUserWords(UserLexicon.parse(prefs.getString("userWords", "")));
+        applyTheme();
+    }
+
+    private void applyTheme() {
+        if (lightTheme) {
+            bgPaint.setColor(0xFFD1D5DB);
+            barPaint.setColor(0xFFD1D5DB);
+            keyPaint.setColor(0xFFFFFFFF);
+            keyPressPaint.setColor(0xFFC7C7CC);
+            specialKeyPaint.setColor(0xFFAEB4BE);
+            enterKeyPaint.setColor(0xFF5B7C99);
+            spaceKeyPaint.setColor(0xFFFFFFFF);
+            shiftOnPaint.setColor(0xFF8E8E93);
+            dividerPaint.setColor(0xFFB0B4BB);
+            textPaint.setColor(0xFF1C1C1E);
+            specialPaint.setColor(0xFF1C1C1E);
+            specialTextColor = 0xFF1C1C1E;
+            hintPaint.setColor(0xFF636366);
+            chipPaint.setColor(0xFFE5E7EB);
+            chipTextPaint.setColor(0xFF1C1C1E);
+            typedTextPaint.setColor(0xFF3A3A3C);
+            correctTextPaint.setColor(0xFF111111);
+            langToastPaint.setColor(0xFF1C1C1E);
+        } else {
+            bgPaint.setColor(0xFF1C1C1E);
+            barPaint.setColor(0xFF1C1C1E);
+            keyPaint.setColor(0xFF3A3A3C);
+            keyPressPaint.setColor(0xFF636366);
+            specialKeyPaint.setColor(0xFF2C2C2E);
+            enterKeyPaint.setColor(0xFF3D4C63);
+            spaceKeyPaint.setColor(0xFF3A3A3C);
+            shiftOnPaint.setColor(0xFFD0D0D2);
+            dividerPaint.setColor(0xFF3A3A3C);
+            textPaint.setColor(0xFFF2F2F7);
+            specialPaint.setColor(0xFFE5E5EA);
+            specialTextColor = 0xFFE5E5EA;
+            hintPaint.setColor(0xFFAEAEB2);
+            chipPaint.setColor(0xFF2C2C2E);
+            chipTextPaint.setColor(0xFFF2F2F7);
+            typedTextPaint.setColor(0xFFD1D1D6);
+            correctTextPaint.setColor(0xFFFFFFFF);
+            langToastPaint.setColor(0xFFF2F2F7);
+        }
+    }
+
+    private void hapticTap() {
+        if (!hapticOn) return;
+        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
     }
 
     private void saveLang() {
@@ -387,6 +457,7 @@ public class KlavaKeyboardView extends View {
     private String[][] currentLayout() {
         if (page == 1) return LAYOUT_NUM;
         if (page == 2) return LAYOUT_SYM;
+        if (page == 3) return LAYOUT_EMOJI;
         return english ? LAYOUT_EN : LAYOUT_RU;
     }
 
@@ -445,7 +516,8 @@ public class KlavaKeyboardView extends View {
 
     private float weightFor(String label) {
         switch (label) {
-            case "␣": return 4.6f;
+            case "␣": return 4.2f;
+            case "😊": return 1.15f;
             case "⌫":
             case "↵":
             case "⇧": return 1.45f;
@@ -516,6 +588,9 @@ public class KlavaKeyboardView extends View {
         if ((spaceTracking && Math.abs(spaceDragDx) > dp(6)) || now < langStripUntil) {
             drawLanguageStrip(canvas, now);
         }
+        if (altFired && altChoices != null && altChoices.length > 0 && altKey != null) {
+            drawAltPopup(canvas);
+        }
 
         boolean sysPress = systemBtnPressed || zoneFrozen;
         canvas.drawRoundRect(systemBtn, dp(8), dp(8), sysPress ? keyPressPaint : chipPaint);
@@ -546,7 +621,7 @@ public class KlavaKeyboardView extends View {
             Paint toastBg = chipPaint;
             canvas.drawRoundRect(toast, dp(8), dp(8), toastBg);
             float ty = toast.centerY() - (langToastPaint.descent() + langToastPaint.ascent()) / 2f;
-            langToastPaint.setColor(0xFFF2F2F7);
+            langToastPaint.setColor(lightTheme ? 0xFF1C1C1E : 0xFFF2F2F7);
             canvas.drawText(langToast, cx, ty, langToastPaint);
         }
     }
@@ -555,7 +630,7 @@ public class KlavaKeyboardView extends View {
         return "⌫".equals(label) || "↵".equals(label) || "⇧".equals(label)
                 || "123".equals(label) || "ABC".equals(label) || "#+=".equals(label)
                 || "␣".equals(label) || ",".equals(label) || ".".equals(label)
-                || "<".equals(label) || ">".equals(label);
+                || "<".equals(label) || ">".equals(label) || "😊".equals(label);
     }
 
     private float textSizeFor(String label) {
@@ -563,7 +638,14 @@ public class KlavaKeyboardView extends View {
         if ("123".equals(label) || "ABC".equals(label) || "#+=".equals(label)) return dp(13);
         if ("⇧".equals(label) || "⌫".equals(label) || "↵".equals(label)) return dp(16);
         if (",".equals(label) || ".".equals(label)) return dp(18);
+        if ("😊".equals(label) || isEmojiGlyph(label)) return dp(20);
         return dp(18);
+    }
+
+    private static boolean isEmojiGlyph(String label) {
+        if (label == null || label.isEmpty()) return false;
+        int cp = label.codePointAt(0);
+        return cp > 0x238C;
     }
 
     private String displayLabel(String label) {
@@ -575,6 +657,7 @@ public class KlavaKeyboardView extends View {
             case "⇧": return "⇧";
             case "⌫": return "⌫";
             case "↵": return "↵";
+            case "😊": return "😊";
             default:
                 if (page == 0 && (shift || caps) && label.length() == 1 && Character.isLetter(label.charAt(0))) {
                     return label.toUpperCase(Locale.ROOT);
@@ -606,6 +689,12 @@ public class KlavaKeyboardView extends View {
                 normalBtnDidHold = false;
                 handler.removeCallbacks(backspaceLongPress);
                 handler.removeCallbacks(normalHold);
+                handler.removeCallbacks(altLongPress);
+                altTracking = false;
+                altFired = false;
+                altKey = null;
+                altChoices = null;
+                altIndex = 0;
 
                 if (systemBtn.contains(downX, downY)) {
                     systemBtnPressed = true;
@@ -631,7 +720,13 @@ public class KlavaKeyboardView extends View {
                     backspaceTracking = true;
                     // Hold ~0.4s → wipe ALL text (not one-by-one).
                     handler.postDelayed(backspaceLongPress, 400);
+                } else if (hit != null && canLongPress(hit.label)) {
+                    altTracking = true;
+                    altKey = hit;
+                    altDownX = downX;
+                    handler.postDelayed(altLongPress, 380);
                 }
+                if (hit != null) hapticTap();
                 invalidate();
                 return true;
             }
@@ -648,6 +743,20 @@ public class KlavaKeyboardView extends View {
                     }
                     invalidate();
                     return true;
+                }
+
+                if (altTracking) {
+                    if (!altFired && Math.hypot(x - downX, y - downY) > dp(14)) {
+                        handler.removeCallbacks(altLongPress);
+                        altTracking = false;
+                        altKey = null;
+                    } else if (altFired && altChoices != null && altChoices.length > 1) {
+                        altIndex = altIndexFor(x);
+                        invalidate();
+                        return true;
+                    } else if (altFired) {
+                        return true;
+                    }
                 }
 
                 if (backspaceTracking) {
@@ -699,6 +808,7 @@ public class KlavaKeyboardView extends View {
                 pressedKey = null;
                 handler.removeCallbacks(backspaceLongPress);
                 handler.removeCallbacks(normalHold);
+                handler.removeCallbacks(altLongPress);
 
                 if (systemBtnPressed || normalBtnTracking) {
                     boolean didHold = normalBtnDidHold;
@@ -747,6 +857,20 @@ public class KlavaKeyboardView extends View {
                     return true;
                 }
 
+                if (altFired && altChoices != null && altChoices.length > 0) {
+                    String out = altChoices[Math.max(0, Math.min(altIndex, altChoices.length - 1))];
+                    altFired = false;
+                    altTracking = false;
+                    altChoices = null;
+                    if (listener != null) listener.onKey(out);
+                    if (shift && !caps) shift = false;
+                    refreshSuggestions();
+                    invalidate();
+                    return true;
+                }
+                altTracking = false;
+                altKey = null;
+
                 if (backspaceTracking) {
                     boolean full = backspaceDidFull;
                     backspaceTracking = false;
@@ -778,6 +902,11 @@ public class KlavaKeyboardView extends View {
                 // keep zoneFrozen sticky across cancel of other gestures
                 handler.removeCallbacks(backspaceLongPress);
                 handler.removeCallbacks(normalHold);
+                handler.removeCallbacks(altLongPress);
+                altTracking = false;
+                altFired = false;
+                altKey = null;
+                altChoices = null;
                 scheduleFlashClear(0);
                 invalidate();
                 return true;
@@ -791,6 +920,45 @@ public class KlavaKeyboardView extends View {
             if (suggestHit.get(i).contains(x, y)) return i;
         }
         return -1;
+    }
+
+    private boolean canLongPress(String label) {
+        if (label == null || page == 3) return false;
+        return LongPressMap.hasAlternates(label, shift || caps);
+    }
+
+    private int altIndexFor(float x) {
+        if (altChoices == null || altChoices.length <= 1 || altKey == null) return 0;
+        float cell = dp(34);
+        float total = cell * altChoices.length;
+        float left = altKey.cx - total / 2f;
+        int idx = (int) Math.floor((x - left) / cell);
+        if (idx < 0) return 0;
+        if (idx >= altChoices.length) return altChoices.length - 1;
+        return idx;
+    }
+
+    private void drawAltPopup(Canvas canvas) {
+        float cell = dp(34);
+        float h = dp(40);
+        float total = cell * altChoices.length;
+        float left = altKey.cx - total / 2f;
+        if (left < dp(4)) left = dp(4);
+        if (left + total > getWidth() - dp(4)) left = getWidth() - dp(4) - total;
+        float top = altKey.bounds.top - h - dp(6);
+        if (top < suggestH + dp(2)) top = altKey.bounds.bottom + dp(4);
+        RectF box = new RectF(left, top, left + total, top + h);
+        canvas.drawRoundRect(box, dp(8), dp(8), chipPaint);
+        textPaint.setTextSize(dp(18));
+        for (int i = 0; i < altChoices.length; i++) {
+            float cx = left + cell * i + cell / 2f;
+            if (i == altIndex) {
+                RectF hi = new RectF(left + cell * i + dp(2), top + dp(3), left + cell * (i + 1) - dp(2), top + h - dp(3));
+                canvas.drawRoundRect(hi, dp(6), dp(6), keyPressPaint);
+            }
+            float ty = box.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f;
+            canvas.drawText(altChoices[i], cx, ty, textPaint);
+        }
     }
 
     private void commitSuggestion(String word) {
@@ -867,13 +1035,13 @@ public class KlavaKeyboardView extends View {
             Paint tp;
             if (shiftGlyph) {
                 tp = specialPaint;
-                tp.setColor(0xFF1C1C1E);
+                tp.setColor(lightTheme ? 0xFFFFFFFF : 0xFF1C1C1E);
             } else if (isSpecial(k.label)) {
                 tp = specialPaint;
             } else {
                 tp = textPaint;
             }
-            if (!shiftGlyph) specialPaint.setColor(0xFFE5E5EA);
+            if (!shiftGlyph) specialPaint.setColor(specialTextColor);
             tp.setTextSize(textSizeFor(k.label));
             int old = tp.getAlpha();
             tp.setAlpha(a);
@@ -1008,6 +1176,10 @@ public class KlavaKeyboardView extends View {
             setPage(0);
             return;
         }
+        if ("😊".equals(label) && page != 3) {
+            setPage(3);
+            return;
+        }
         if ("⇧".equals(label)) {
             if (shift) {
                 caps = !caps;
@@ -1074,7 +1246,8 @@ public class KlavaKeyboardView extends View {
 
         if (hard != null && ("⌫".equals(hard.label) || "↵".equals(hard.label)
                 || "␣".equals(hard.label) || "⇧".equals(hard.label)
-                || "123".equals(hard.label) || "ABC".equals(hard.label) || "#+=".equals(hard.label))) {
+                || "123".equals(hard.label) || "ABC".equals(hard.label) || "#+=".equals(hard.label)
+                || "😊".equals(hard.label))) {
             Pick p = new Pick();
             p.chose = hard;
             p.zoneMul = zoneMul;
@@ -1113,7 +1286,7 @@ public class KlavaKeyboardView extends View {
         for (Key k : keys) {
             if ("⌫".equals(k.label) || "↵".equals(k.label) || "␣".equals(k.label)
                     || "⇧".equals(k.label) || "123".equals(k.label) || "ABC".equals(k.label)
-                    || "#+=".equals(k.label)) continue;
+                    || "#+=".equals(k.label) || "😊".equals(k.label)) continue;
 
             float dx = (cx - k.cx) / (k.halfW * zoneMul);
             float dy = (cy - k.cy) / (k.halfH * zoneMul);
@@ -1171,7 +1344,8 @@ public class KlavaKeyboardView extends View {
 
     private boolean isFunctionKey(String label) {
         return "⌫".equals(label) || "⇧".equals(label) || "↵".equals(label)
-                || "123".equals(label) || "ABC".equals(label) || "#+=".equals(label);
+                || "123".equals(label) || "ABC".equals(label) || "#+=".equals(label)
+                || "😊".equals(label);
     }
 
     private static String ellipsize(String text, Paint paint, float maxW) {

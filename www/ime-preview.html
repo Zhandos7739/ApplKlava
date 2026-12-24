@@ -13,7 +13,27 @@
     --text: #f2f2f7;
     --muted: #aeaeb2;
     --line: #3a3a3c;
+    --field: #000;
+    --phone: #000;
   }
+  .phone.light {
+    --bg: #d1d5db;
+    --key: #ffffff;
+    --fn: #aeb4be;
+    --enter: #5b7c99;
+    --text: #1c1c1e;
+    --muted: #636366;
+    --line: #b0b4bb;
+    --field: #f2f2f7;
+    --phone: #e5e7eb;
+    border-color: #c5c9d1;
+  }
+  .phone.light .field, .phone.light .cap { background: var(--field); color: #1c1c1e; border-color: #d1d5db; }
+  .phone.light .fn, .phone.light .sys, .phone.light .slot, .phone.light .k { color: #1c1c1e; }
+  .phone.light .typed { color: #3a3a3c; }
+  .phone.light .caret { border-color: #1c1c1e; }
+  .phone.light .space, .phone.light .chev, .phone.light .lab { color: #636366; }
+  .phone.light .popup { background: #ffffff; color: #1c1c1e; }
   * { box-sizing: border-box; }
   body {
     margin: 0;
@@ -26,7 +46,7 @@
   .board { display: flex; flex-wrap: wrap; gap: 18px; }
   .phone {
     width: 360px;
-    background: #000;
+    background: var(--phone);
     border-radius: 22px;
     overflow: hidden;
     border: 1px solid #333;
@@ -36,7 +56,7 @@
     min-height: 54px;
     padding: 14px 14px 12px;
     font-size: 16px;
-    background: #000;
+    background: var(--field);
     border-bottom: 1px solid #222;
   }
   .caret { border-left: 1.5px solid #fff; margin-left: 1px; }
@@ -90,7 +110,36 @@
   .strip .dim { color: #8e8e93; }
   .keys { transition: opacity 0.18s linear, transform 0.18s linear; }
   .keys.out { opacity: 0; }
-  .cap { font-size: 12px; color: #888; padding: 8px 12px 10px; background: #000; }
+  .cap { font-size: 12px; color: #888; padding: 8px 12px 10px; background: var(--phone); }
+  .popup {
+    position: absolute; display: none; z-index: 4;
+    background: #2c2c2e; color: #f2f2f7; border-radius: 8px;
+    min-width: 34px; height: 40px; padding: 0 10px;
+    align-items: center; justify-content: center; font-size: 18px;
+    box-shadow: 0 4px 12px rgba(0,0,0,.35);
+  }
+  .popup.on { display: flex; }
+  .emoji-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; padding: 4px 0; }
+  .emoji-grid .k { height: 34px; font-size: 18px; }
+  .settings {
+    width: 360px; background: #071018; color: #e8f1ff; border-radius: 16px;
+    padding: 18px; border: 1px solid #274066;
+  }
+  .settings h2 { margin: 0 0 10px; font-size: 20px; }
+  .settings .muted { color: #8aa0bd; font-size: 13px; }
+  .settings .rowline { display: flex; gap: 8px; margin-top: 8px; }
+  .settings input {
+    flex: 1; background: #0f1b2d; border: 0; color: #e8f1ff;
+    padding: 10px; border-radius: 8px;
+  }
+  .settings button {
+    background: #3dd6c6; color: #041018; border: 0; border-radius: 8px; padding: 10px 12px;
+  }
+  .settings .word {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 8px 0; border-bottom: 1px solid #16253b;
+  }
+  .settings .del { background: #274066; color: #e8f1ff; }
 </style>
 </head>
 <body>
@@ -112,8 +161,9 @@
           <div class="row"><div class="k">ф</div><div class="k">ы</div><div class="k">в</div><div class="k">а</div><div class="k">п</div><div class="k">р</div><div class="k">о</div><div class="k">л</div><div class="k">д</div><div class="k">ж</div><div class="k">э</div></div>
           <div class="row"><div class="k fn">⇧</div><div class="k">я</div><div class="k">ч</div><div class="k">с</div><div class="k">м</div><div class="k">и</div><div class="k">т</div><div class="k">ь</div><div class="k">б</div><div class="k">ю</div><div class="k fn">⌫</div></div>
         </div>
-        <div class="row"><div class="k fn">123</div><div class="k">,</div><div class="k space" data-space="ru"><span class="chev l">‹</span><span class="lab cur">Русский</span><span class="lab oth" style="opacity:0">English</span><span class="chev r">›</span></div><div class="k">.</div><div class="k fn enter">↵</div></div>
+        <div class="row"><div class="k fn">123</div><div class="k">,</div><div class="k fn">😊</div><div class="k space" data-space="ru"><span class="chev l">‹</span><span class="lab cur">Русский</span><span class="lab oth" style="opacity:0">English</span><span class="chev r">›</span></div><div class="k">.</div><div class="k fn enter">↵</div></div>
         <div class="strip"><span>‹</span><span class="a">Русский</span><span class="b dim">English</span><span>›</span></div>
+        <div class="popup" id="hold-pop">ё</div>
       </div>
       <div class="cap">RU · свайп по пробелу меняет язык</div>
     </div>
@@ -134,7 +184,7 @@
           <div class="row inset"><div class="k">a</div><div class="k">s</div><div class="k">d</div><div class="k">f</div><div class="k">g</div><div class="k">h</div><div class="k">j</div><div class="k">k</div><div class="k">l</div></div>
           <div class="row"><div class="k fn">⇧</div><div class="k">z</div><div class="k">x</div><div class="k">c</div><div class="k">v</div><div class="k">b</div><div class="k">n</div><div class="k">m</div><div class="k fn">⌫</div></div>
         </div>
-        <div class="row"><div class="k fn">123</div><div class="k">,</div><div class="k space" data-space="en"><span class="chev l">‹</span><span class="lab cur">English</span><span class="lab oth" style="opacity:0">Русский</span><span class="chev r">›</span></div><div class="k">.</div><div class="k fn enter">↵</div></div>
+        <div class="row"><div class="k fn">123</div><div class="k">,</div><div class="k fn">😊</div><div class="k space" data-space="en"><span class="chev l">‹</span><span class="lab cur">English</span><span class="lab oth" style="opacity:0">Русский</span><span class="chev r">›</span></div><div class="k">.</div><div class="k fn enter">↵</div></div>
         <div class="strip"><span>‹</span><span class="a">English</span><span class="b dim">Русский</span><span>›</span></div>
       </div>
       <div class="cap">EN · QWERTY</div>
@@ -168,9 +218,83 @@
         <div class="row"><div class="k">й</div><div class="k">ц</div><div class="k">у</div><div class="k">к</div><div class="k">е</div><div class="k">н</div><div class="k">г</div><div class="k">ш</div><div class="k">щ</div><div class="k">з</div><div class="k">х</div></div>
         <div class="row"><div class="k">ф</div><div class="k">ы</div><div class="k">в</div><div class="k">а</div><div class="k">п</div><div class="k">р</div><div class="k">о</div><div class="k">л</div><div class="k">д</div><div class="k">ж</div><div class="k">э</div></div>
         <div class="row"><div class="k fn">⇧</div><div class="k">я</div><div class="k">ч</div><div class="k">с</div><div class="k">м</div><div class="k">и</div><div class="k">т</div><div class="k">ь</div><div class="k">б</div><div class="k">ю</div><div class="k fn">⌫</div></div>
-        <div class="row"><div class="k fn">123</div><div class="k">,</div><div class="k space"><span class="chev l">‹</span><span class="lab cur">Русский</span><span class="chev r">›</span></div><div class="k">.</div><div class="k fn enter">↵</div></div>
+        <div class="row"><div class="k fn">123</div><div class="k">,</div><div class="k fn">😊</div><div class="k space"><span class="chev l">‹</span><span class="lab cur">Русский</span><span class="chev r">›</span></div><div class="k">.</div><div class="k fn enter">↵</div></div>
       </div>
       <div class="cap">исправление опечатки · Фикс.</div>
+    </div>
+  </div>
+
+  <div>
+    <div class="phone" id="hold">
+      <div class="field">вс<span class="caret"></span></div>
+      <div class="kb">
+        <div class="sug">
+          <div class="sys">Обыч.</div>
+          <div class="slot">всё</div>
+          <div class="slot">все</div>
+          <div class="slot">всегда</div>
+        </div>
+        <div class="keys">
+          <div class="row"><div class="k">й</div><div class="k">ц</div><div class="k">у</div><div class="k">к</div><div class="k">е</div><div class="k">н</div><div class="k">г</div><div class="k">ш</div><div class="k">щ</div><div class="k">з</div><div class="k">х</div></div>
+          <div class="row"><div class="k">ф</div><div class="k">ы</div><div class="k">в</div><div class="k">а</div><div class="k">п</div><div class="k">р</div><div class="k">о</div><div class="k">л</div><div class="k">д</div><div class="k">ж</div><div class="k">э</div></div>
+          <div class="row"><div class="k fn">⇧</div><div class="k">я</div><div class="k">ч</div><div class="k">с</div><div class="k">м</div><div class="k">и</div><div class="k">т</div><div class="k">ь</div><div class="k">б</div><div class="k">ю</div><div class="k fn">⌫</div></div>
+        </div>
+        <div class="row"><div class="k fn">123</div><div class="k">,</div><div class="k fn">😊</div><div class="k space"><span class="chev l">‹</span><span class="lab cur">Русский</span><span class="chev r">›</span></div><div class="k">.</div><div class="k fn enter">↵</div></div>
+        <div class="popup on" style="left:148px; top:78px">ё</div>
+      </div>
+      <div class="cap">долгое нажатие · е → ё</div>
+    </div>
+  </div>
+
+  <div>
+    <div class="phone" id="emoji">
+      <div class="field">привет <span class="caret"></span></div>
+      <div class="kb">
+        <div class="sug"><div class="sys">Обыч.</div></div>
+        <div class="emoji-grid">
+          <div class="k">😀</div><div class="k">😃</div><div class="k">😄</div><div class="k">😁</div><div class="k">😆</div><div class="k">😅</div><div class="k">😂</div><div class="k">🤣</div>
+          <div class="k">😊</div><div class="k">😇</div><div class="k">🙂</div><div class="k">😉</div><div class="k">😍</div><div class="k">🥰</div><div class="k">😘</div><div class="k">😋</div>
+          <div class="k">😜</div><div class="k">😎</div><div class="k">🤩</div><div class="k">🥳</div><div class="k">😏</div><div class="k">😢</div><div class="k">😭</div><div class="k">😡</div>
+          <div class="k">👍</div><div class="k">👎</div><div class="k">👏</div><div class="k">🙏</div><div class="k">💪</div><div class="k">❤</div><div class="k">🔥</div><div class="k">✨</div>
+        </div>
+        <div class="row"><div class="k fn">ABC</div><div class="k">🎉</div><div class="k space"><span class="lab cur">Русский</span></div><div class="k">💯</div><div class="k fn">⌫</div></div>
+      </div>
+      <div class="cap">эмодзи · ABC возвращает буквы</div>
+    </div>
+  </div>
+
+  <div>
+    <div class="phone light" id="light">
+      <div class="field">как <span class="typed">де</span><span class="caret"></span></div>
+      <div class="kb">
+        <div class="sug">
+          <div class="sys">Обыч.</div>
+          <div class="slot">дела</div>
+          <div class="slot">день</div>
+          <div class="slot">дети</div>
+        </div>
+        <div class="keys">
+          <div class="row"><div class="k">й</div><div class="k">ц</div><div class="k">у</div><div class="k">к</div><div class="k">е</div><div class="k">н</div><div class="k">г</div><div class="k">ш</div><div class="k">щ</div><div class="k">з</div><div class="k">х</div></div>
+          <div class="row"><div class="k">ф</div><div class="k">ы</div><div class="k">в</div><div class="k">а</div><div class="k">п</div><div class="k">р</div><div class="k">о</div><div class="k">л</div><div class="k">д</div><div class="k">ж</div><div class="k">э</div></div>
+          <div class="row"><div class="k fn">⇧</div><div class="k">я</div><div class="k">ч</div><div class="k">с</div><div class="k">м</div><div class="k">и</div><div class="k">т</div><div class="k">ь</div><div class="k">б</div><div class="k">ю</div><div class="k fn">⌫</div></div>
+        </div>
+        <div class="row"><div class="k fn">123</div><div class="k">,</div><div class="k fn">😊</div><div class="k space"><span class="chev l">‹</span><span class="lab cur">Русский</span><span class="chev r">›</span></div><div class="k">.</div><div class="k fn enter">↵</div></div>
+      </div>
+      <div class="cap">светлая тема</div>
+    </div>
+  </div>
+
+  <div>
+    <div class="settings" id="settings">
+      <h2>ApplKlava</h2>
+      <div class="muted">Свой словарь · вибрация · тема</div>
+      <p style="margin:14px 0 6px">☑ Вибрация при нажатии</p>
+      <p>Тема: Тёмная · <b>Светлая</b></p>
+      <div class="muted" style="margin-top:12px">Свой словарь</div>
+      <div class="rowline"><input value="апплклава" readonly /><button>Добавить</button></div>
+      <div class="word"><span>апплклава</span><button class="del">Удалить</button></div>
+      <div class="word"><span>nanoboard</span><button class="del">Удалить</button></div>
+      <div class="cap" style="background:transparent;padding-left:0">настройки · слово добавлено вручную</div>
     </div>
   </div>
 
@@ -245,13 +369,29 @@
   }
 
   if (view) {
-    document.querySelectorAll(".phone").forEach((p) => {
-      p.parentElement.style.display = p.id === view ? "" : "none";
+    document.querySelectorAll(".phone, .settings").forEach((p) => {
+      const wrap = p.parentElement;
+      wrap.style.display = p.id === view ? "" : "none";
     });
     document.body.style.padding = "8px";
     document.querySelector("h1").style.display = "none";
     const phone = document.getElementById(view);
     if (phone && frame) applyFrame(phone, frame);
+    if (params.get("theme") === "light") {
+      document.querySelectorAll(".phone").forEach((p) => p.classList.add("light"));
+    }
+    const holdPhone = document.getElementById("hold");
+    if (holdPhone && (!view || view === "hold")) {
+      const eKey = [...holdPhone.querySelectorAll(".k")].find((k) => k.textContent === "е");
+      const pop = holdPhone.querySelector(".popup");
+      if (eKey && pop) {
+        const kb = holdPhone.querySelector(".kb").getBoundingClientRect();
+        const r = eKey.getBoundingClientRect();
+        pop.style.left = (r.left - kb.left + r.width / 2 - 17) + "px";
+        pop.style.top = (r.top - kb.top - 42) + "px";
+        pop.style.zIndex = "5";
+      }
+    }
   }
 
   document.querySelectorAll(".space[data-space]").forEach((space) => {

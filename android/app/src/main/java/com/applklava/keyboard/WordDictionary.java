@@ -172,6 +172,8 @@ public final class WordDictionary {
     private final String[] enWords;
     private final float maxBoostRu;
     private final float maxBoostEn;
+    private final Set<String> userRu = new HashSet<>();
+    private final Set<String> userEn = new HashSet<>();
 
     public WordDictionary() {
         ruWords = unique(concat(LexiconRu.WORDS, RU_SLANG));
@@ -197,6 +199,26 @@ public final class WordDictionary {
         Map<String, Integer> ranks = english ? rankEn : rankRu;
         if (ranks.containsKey(word.toLowerCase(Locale.ROOT).trim())) return true;
         return ranks.containsKey(s) || findExact(word, english) != null;
+    }
+
+    /** Replace the in-memory custom dictionary used by suggestions. */
+    public void setUserWords(Iterable<String> words) {
+        userRu.clear();
+        userEn.clear();
+        if (words == null) return;
+        for (String raw : words) {
+            String n = UserLexicon.normalize(raw);
+            if (n.isEmpty()) continue;
+            if (UserLexicon.isEnglish(n)) userEn.add(n);
+            else userRu.add(n);
+        }
+    }
+
+    public boolean isUserWord(String word, boolean english) {
+        if (word == null) return false;
+        String n = UserLexicon.normalize(word);
+        if (n.isEmpty()) return false;
+        return (english ? userEn : userRu).contains(n);
     }
 
     private static String[] concat(String[] a, String[] b) {
@@ -289,19 +311,30 @@ public final class WordDictionary {
         char want = Character.toLowerCase(candidate);
         char wantFold = foldChar(want);
         for (String w : words) {
-            String s = w;
-            String f = fold(s);
-            boolean match = s.startsWith(prefix) || f.startsWith(foldedPrefix);
-            if (!match) continue;
-            int plen = prefix.length();
-            if (s.length() <= plen && f.length() <= plen) continue;
-            char next = s.length() > plen ? s.charAt(plen) : f.charAt(Math.min(plen, f.length() - 1));
-            float wgt = 1f / (1f + Math.max(0, s.length() - plen));
-            total += wgt;
-            if (next == want || foldChar(next) == wantFold) hit += wgt;
+            float[] acc = accumulateNext(w, prefix, foldedPrefix, want, wantFold);
+            hit += acc[0];
+            total += acc[1];
+        }
+        for (String w : (english ? userEn : userRu)) {
+            float[] acc = accumulateNext(w, prefix, foldedPrefix, want, wantFold);
+            hit += acc[0];
+            total += acc[1];
         }
         if (total <= 0f) return 0f;
         return hit / total;
+    }
+
+    private static float[] accumulateNext(String w, String prefix, String foldedPrefix,
+                                          char want, char wantFold) {
+        String f = fold(w);
+        boolean match = w.startsWith(prefix) || f.startsWith(foldedPrefix);
+        if (!match) return new float[]{0f, 0f};
+        int plen = prefix.length();
+        if (w.length() <= plen && f.length() <= plen) return new float[]{0f, 0f};
+        char next = w.length() > plen ? w.charAt(plen) : f.charAt(Math.min(plen, f.length() - 1));
+        float wgt = 1f / (1f + Math.max(0, w.length() - plen));
+        float hit = (next == want || foldChar(next) == wantFold) ? wgt : 0f;
+        return new float[]{hit, wgt};
     }
 
     public List<String> suggestions(String prefix, String sentenceBefore, boolean english, int limit) {
@@ -340,6 +373,11 @@ public final class WordDictionary {
             if (w.equals(cur) || fold(w).equals(fold(cur))) continue;
             float score = scoreCandidate(cur, w, ranks, context, english, exact);
             if (score > 0f) scored.add(new Scored(w, score, kindFor(cur, w, exact)));
+        }
+        for (String w : (english ? userEn : userRu)) {
+            if (w.equals(cur) || fold(w).equals(fold(cur))) continue;
+            float score = scoreCandidate(cur, w, ranks, context, english, exact);
+            if (score > 0f) scored.add(new Scored(w, score + 1.4f, kindFor(cur, w, exact)));
         }
         scored.sort((a, b) -> Float.compare(b.score, a.score));
 
@@ -432,6 +470,7 @@ public final class WordDictionary {
         float score = 0f;
         boolean prefixHit = candidate.startsWith(typed) || fold(candidate).startsWith(fold(typed));
         int rank = ranks.containsKey(candidate) ? ranks.get(candidate) : 2000;
+        if (isUserWord(candidate, english)) rank = 0;
         float freq = 8f / (1f + rank / 80f);
 
         if (prefixHit) {
@@ -480,10 +519,12 @@ public final class WordDictionary {
     }
 
     private String findExact(String cur, boolean english) {
+        if (isUserWord(cur, english)) return cur;
         Map<String, Integer> ranks = english ? rankEn : rankRu;
         if (ranks.containsKey(cur)) return cur;
         String f = fold(cur);
         if (ranks.containsKey(f)) return f;
+        if (isUserWord(f, english)) return f;
         return null;
     }
 
