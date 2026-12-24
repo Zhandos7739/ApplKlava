@@ -7,6 +7,7 @@ import android.content.res.ColorStateList;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.graphics.Rect;
 import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
@@ -21,7 +22,10 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
 public class SetupActivity extends AppCompatActivity {
@@ -60,6 +64,7 @@ public class SetupActivity extends AppCompatActivity {
         Button btnDictAdd = findViewById(R.id.btnDictAdd);
 
         applyChrome();
+        keepFieldsAboveKeyboard(testField, dictField);
 
         float zone = prefs.getFloat("zoneWidth", 1.45f);
         zoneBar.setMax(120);
@@ -87,10 +92,6 @@ public class SetupActivity extends AppCompatActivity {
         btnChoose.setOnClickListener(v -> showPicker());
         btnPicker.setOnClickListener(v -> showPicker());
 
-        testField.setOnClickListener(v -> {
-            InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
-            if (imm != null) imm.showSoftInput(testField, InputMethodManager.SHOW_IMPLICIT);
-        });
 
         chkHaptic.setChecked(prefs.getBoolean("haptic", true));
         chkHaptic.setOnCheckedChangeListener((buttonView, isChecked) ->
@@ -111,6 +112,60 @@ public class SetupActivity extends AppCompatActivity {
             return true;
         });
         renderDictList();
+    }
+
+    /** targetSdk 36 draws edge-to-edge, so the IME overlays unless we pad and scroll. */
+    private void keepFieldsAboveKeyboard(EditText testField, EditText dictField) {
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        final ScrollView scroll = findViewById(R.id.setupScroll);
+        final int baseLeft = scroll.getPaddingLeft();
+        final int baseTop = scroll.getPaddingTop();
+        final int baseRight = scroll.getPaddingRight();
+        final int baseBottom = scroll.getPaddingBottom();
+        ViewCompat.setOnApplyWindowInsetsListener(scroll, (v, insets) -> {
+            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+            Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
+            int bottom = Math.max(bars.bottom, ime.bottom);
+            v.setPadding(baseLeft, baseTop + bars.top, baseRight, baseBottom + bottom);
+            if (ime.bottom > 0) revealFocusedField();
+            return insets;
+        });
+        ViewCompat.requestApplyInsets(scroll);
+
+        testField.setOnFocusChangeListener((v, has) -> {
+            if (has) scroll.post(this::revealFocusedField);
+        });
+        dictField.setOnFocusChangeListener((v, has) -> {
+            if (has) scroll.post(this::revealFocusedField);
+        });
+        testField.setOnClickListener(v -> {
+            InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm != null) imm.showSoftInput(testField, InputMethodManager.SHOW_IMPLICIT);
+            scroll.post(this::revealFocusedField);
+        });
+    }
+
+    private void revealFocusedField() {
+        View focused = getCurrentFocus();
+        if (!(focused instanceof EditText)) return;
+        ScrollView scroll = findViewById(R.id.setupScroll);
+        LinearLayout root = findViewById(R.id.setupRoot);
+        Rect rect = new Rect();
+        focused.getDrawingRect(rect);
+        root.offsetDescendantRectToMyCoords(focused, rect);
+        if (focused.getId() == R.id.dictField) {
+            View list = findViewById(R.id.dictList);
+            Rect listRect = new Rect();
+            list.getDrawingRect(listRect);
+            root.offsetDescendantRectToMyCoords(list, listRect);
+            rect.bottom = Math.max(rect.bottom, listRect.bottom);
+            rect.top = Math.max(0, rect.top - dpInt(8));
+        } else {
+            rect.inset(0, -dpInt(12));
+        }
+        rect.bottom += dpInt(16);
+        root.requestRectangleOnScreen(rect, true);
+        scroll.requestChildRectangleOnScreen(root, rect, true);
     }
 
     private void applyChrome() {

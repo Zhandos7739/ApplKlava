@@ -77,6 +77,23 @@
     width: 1px; background: var(--line);
   }
   .slot.correct { font-weight: 600; }
+  .chevron {
+    flex: 0 0 28px; border: 0; background: transparent; color: var(--muted);
+    font-size: 16px; line-height: 1; padding: 0;
+  }
+  .ai-panel {
+    display: none; margin: 0 -5px 6px; padding: 8px 10px 10px;
+    border-bottom: 1px solid var(--line);
+  }
+  .ai-panel.on { display: block; }
+  .ai-card {
+    background: var(--fn); border-radius: 10px; padding: 10px 12px;
+  }
+  .ai-card b { display: block; font-size: 14px; font-weight: 600; }
+  .ai-card span { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; }
+  .swap { position: relative; display: inline-block; min-width: 4ch; }
+  .swap .old, .swap .neu { transition: none; }
+  .token-mark { background: rgba(174,174,178,.28); border-radius: 3px; }
   .row { display: flex; gap: 5px; margin: 5px 0; }
   .row.inset { padding: 0 14px; }
   .k {
@@ -155,7 +172,9 @@
           <div class="slot">дела</div>
           <div class="slot">день</div>
           <div class="slot">дети</div>
+          <button class="chevron" type="button" aria-label="Открыть">⌄</button>
         </div>
+        <div class="ai-panel"><div class="ai-card"><b>Морфология · ИИ</b><span>Скоро · место под исправление</span></div></div>
         <div class="keys">
           <div class="row"><div class="k">й</div><div class="k">ц</div><div class="k">у</div><div class="k">к</div><div class="k">е</div><div class="k">н</div><div class="k">г</div><div class="k">ш</div><div class="k">щ</div><div class="k">з</div><div class="k">х</div></div>
           <div class="row"><div class="k">ф</div><div class="k">ы</div><div class="k">в</div><div class="k">а</div><div class="k">п</div><div class="k">р</div><div class="k">о</div><div class="k">л</div><div class="k">д</div><div class="k">ж</div><div class="k">э</div></div>
@@ -178,7 +197,9 @@
           <div class="slot">are</div>
           <div class="slot">about</div>
           <div class="slot">and</div>
+          <button class="chevron" type="button" aria-label="Open">⌄</button>
         </div>
+        <div class="ai-panel"><div class="ai-card"><b>Морфология · ИИ</b><span>Скоро · место под исправление</span></div></div>
         <div class="keys">
           <div class="row"><div class="k">q</div><div class="k">w</div><div class="k">e</div><div class="k">r</div><div class="k">t</div><div class="k">y</div><div class="k">u</div><div class="k">i</div><div class="k">o</div><div class="k">p</div></div>
           <div class="row inset"><div class="k">a</div><div class="k">s</div><div class="k">d</div><div class="k">f</div><div class="k">g</div><div class="k">h</div><div class="k">j</div><div class="k">k</div><div class="k">l</div></div>
@@ -222,14 +243,16 @@
 
   <div>
     <div class="phone" id="fix">
-      <div class="field">ну <span class="typed">привт</span><span class="caret"></span></div>
+      <div class="field">ну <span class="typed" id="fix-token">привт</span><span class="caret"></span></div>
       <div class="kb">
         <div class="sug">
           <div class="sys" style="background:#636366">Фикс.</div>
-          <div class="slot correct">привет</div>
+          <div class="slot correct" data-replace="привет">привет</div>
           <div class="slot">приветствую</div>
           <div class="slot">прийти</div>
+          <button class="chevron" type="button" aria-label="Открыть">⌄</button>
         </div>
+        <div class="ai-panel"><div class="ai-card"><b>Морфология · ИИ</b><span>Скоро · место под исправление</span></div></div>
         <div class="row"><div class="k">й</div><div class="k">ц</div><div class="k">у</div><div class="k">к</div><div class="k">е</div><div class="k">н</div><div class="k">г</div><div class="k">ш</div><div class="k">щ</div><div class="k">з</div><div class="k">х</div></div>
         <div class="row"><div class="k">ф</div><div class="k">ы</div><div class="k">в</div><div class="k">а</div><div class="k">п</div><div class="k">р</div><div class="k">о</div><div class="k">л</div><div class="k">д</div><div class="k">ж</div><div class="k">э</div></div>
         <div class="row"><div class="k fn">⇧</div><div class="k">я</div><div class="k">ч</div><div class="k">с</div><div class="k">м</div><div class="k">и</div><div class="k">т</div><div class="k">ь</div><div class="k">б</div><div class="k">ю</div><div class="k fn">⌫</div></div>
@@ -248,7 +271,9 @@
           <div class="slot">всё</div>
           <div class="slot">все</div>
           <div class="slot">всегда</div>
+          <button class="chevron" type="button" aria-label="Открыть">⌄</button>
         </div>
+        <div class="ai-panel"><div class="ai-card"><b>Морфология · ИИ</b><span>Скоро · место под исправление</span></div></div>
         <div class="keys">
           <div class="row"><div class="k">й</div><div class="k">ц</div><div class="k">у</div><div class="k">к</div><div class="k">е</div><div class="k">н</div><div class="k">г</div><div class="k">ш</div><div class="k">щ</div><div class="k">з</div><div class="k">х</div></div>
           <div class="row"><div class="k">ф</div><div class="k">ы</div><div class="k">в</div><div class="k">а</div><div class="k">п</div><div class="k">р</div><div class="k">о</div><div class="k">л</div><div class="k">д</div><div class="k">ж</div><div class="k">э</div></div>
@@ -287,7 +312,9 @@
           <div class="slot">дела</div>
           <div class="slot">день</div>
           <div class="slot">дети</div>
+          <button class="chevron" type="button" aria-label="Открыть">⌄</button>
         </div>
+        <div class="ai-panel"><div class="ai-card"><b>Морфология · ИИ</b><span>Скоро · место под исправление</span></div></div>
         <div class="keys">
           <div class="row"><div class="k">й</div><div class="k">ц</div><div class="k">у</div><div class="k">к</div><div class="k">е</div><div class="k">н</div><div class="k">г</div><div class="k">ш</div><div class="k">щ</div><div class="k">з</div><div class="k">х</div></div>
           <div class="row"><div class="k">ф</div><div class="k">ы</div><div class="k">в</div><div class="k">а</div><div class="k">п</div><div class="k">р</div><div class="k">о</div><div class="k">л</div><div class="k">д</div><div class="k">ж</div><div class="k">э</div></div>
@@ -384,9 +411,10 @@
   }
 
   if (view) {
+    const showId = view === "ai" ? "fix" : view;
     document.querySelectorAll(".phone, .settings").forEach((p) => {
       const wrap = p.parentElement;
-      wrap.style.display = p.id === view ? "" : "none";
+      wrap.style.display = p.id === showId ? "" : "none";
     });
     document.body.style.padding = "8px";
     document.querySelector("h1").style.display = "none";
@@ -421,6 +449,94 @@
         pop.style.zIndex = "5";
       }
     }
+  }
+
+  function closePanel(phone) {
+    const panel = phone.querySelector(".ai-panel");
+    const chev = phone.querySelector(".chevron");
+    if (panel) panel.classList.remove("on");
+    if (chev) chev.textContent = "⌄";
+  }
+
+  function playReplace(phone, next) {
+    const token = phone.querySelector(".typed");
+    const field = phone.querySelector(".field");
+    if (!token || !next) return;
+    const prev = token.textContent;
+    token.classList.add("token-mark");
+    const start = performance.now();
+    const dur = 190;
+    function frame(now) {
+      const t = Math.min(1, (now - start) / dur);
+      if (t < 0.5) {
+        const a = 1 - t * 1.7;
+        token.style.opacity = String(Math.max(0.15, a));
+        token.style.transform = "translateX(" + (-4 * t) + "px)";
+        token.textContent = prev;
+      } else {
+        const a = (t - 0.5) * 2;
+        token.style.opacity = String(a);
+        token.style.transform = "translateX(" + (4 * (1 - t)) + "px)";
+        token.textContent = next;
+      }
+      if (t < 1) requestAnimationFrame(frame);
+      else {
+        token.style.opacity = "";
+        token.style.transform = "";
+        token.classList.remove("token-mark", "typed");
+        token.textContent = next + " ";
+        if (field) field.dataset.done = "1";
+        closePanel(phone);
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+
+  document.querySelectorAll(".phone").forEach((phone) => {
+    const chev = phone.querySelector(".chevron");
+    const panel = phone.querySelector(".ai-panel");
+    if (chev && panel) {
+      chev.addEventListener("click", () => {
+        const open = !panel.classList.contains("on");
+        panel.classList.toggle("on", open);
+        chev.textContent = open ? "⌃" : "⌄";
+      });
+    }
+    phone.querySelectorAll(".slot").forEach((slot) => {
+      slot.addEventListener("click", () => {
+        const next = slot.dataset.replace || (slot.classList.contains("correct") ? slot.textContent : "");
+        if (next && phone.querySelector(".typed")) playReplace(phone, next.trim());
+        else closePanel(phone);
+      });
+    });
+    const card = phone.querySelector(".ai-card");
+    if (card) {
+      card.addEventListener("click", () => {
+        const fix = phone.querySelector(".slot.correct");
+        if (fix && phone.querySelector(".typed")) playReplace(phone, fix.textContent.trim());
+      });
+    }
+  });
+
+  if (view === "ai") {
+    const phone = document.getElementById("fix");
+    if (phone) {
+      phone.querySelector(".ai-panel").classList.add("on");
+      phone.querySelector(".chevron").textContent = "⌃";
+    }
+  }
+  if (params.get("anim") === "mid") {
+    const phone = document.getElementById("fix");
+    const token = phone && phone.querySelector(".typed");
+    if (token) {
+      token.classList.add("token-mark");
+      token.style.opacity = "0.45";
+      token.style.transform = "translateX(-3px)";
+    }
+  }
+  if (params.get("anim") === "play") {
+    const phone = document.getElementById("fix");
+    if (phone) setTimeout(() => playReplace(phone, "привет"), 280);
   }
 
   document.querySelectorAll(".space[data-space]").forEach((space) => {

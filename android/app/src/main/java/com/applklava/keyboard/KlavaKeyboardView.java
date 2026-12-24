@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.os.Handler;
@@ -44,6 +45,8 @@ public class KlavaKeyboardView extends View {
         String sentenceBeforeCursor();
         /** Replace current word with suggestion (sees full sentence context). */
         void replaceCurrentWord(String word);
+        /** Quiet swap of the current token, then the normal corrected text. */
+        void replaceCurrentWordAnimated(String word);
         /** Wipe all text in the focused field. */
         void onDeleteAll();
     }
@@ -116,6 +119,17 @@ public class KlavaKeyboardView extends View {
     private final WordDictionary dict = new WordDictionary();
     private final RectF systemBtn = new RectF();
     private boolean systemBtnPressed;
+    /** SwiftKey-style chevron on the right edge of the suggestion row. */
+    private final RectF expandBtn = new RectF();
+    private boolean expandPressed;
+    private boolean aiPanelOpen;
+    private float panelH;
+    private final RectF aiCard = new RectF();
+    private boolean aiCardPressed;
+    private String replaceFrom;
+    private String replaceTo;
+    private long replaceStart;
+    private static final long REPLACE_MS = 190L;
 
     private final Paint keyPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint keyPressPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -439,8 +453,9 @@ public class KlavaKeyboardView extends View {
         int maxH = (int) dp(236);
         int content = Math.max(minH, Math.min(maxH, target));
         suggestH = dp(40);
+        panelH = aiPanelOpen ? dp(72) : 0f;
         keyboardH = content - suggestH;
-        int h = content + navPad();
+        int h = content + Math.round(panelH) + navPad();
         setMeasuredDimension(w, h);
     }
 
@@ -448,8 +463,9 @@ public class KlavaKeyboardView extends View {
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
         suggestH = dp(40);
+        panelH = aiPanelOpen ? dp(72) : 0f;
         int nav = navPad();
-        keyboardH = Math.max(dp(140), h - suggestH - nav);
+        keyboardH = Math.max(dp(140), h - suggestH - panelH - nav);
         layoutKeys(w, (int) keyboardH);
         refreshSuggestions();
     }
@@ -498,7 +514,7 @@ public class KlavaKeyboardView extends View {
             }
             float x = pad + inset;
             float usable = w - (pad + inset) * 2 - gap * (row.length - 1);
-            float y = suggestH + topPad + r * (rowH + gap);
+            float y = suggestH + panelH + topPad + r * (rowH + gap);
             for (int i = 0; i < row.length; i++) {
                 float kw = usable * (weights[i] / total);
                 Key k = new Key();
@@ -561,9 +577,12 @@ public class KlavaKeyboardView extends View {
         float sysW = dp(58);
         systemBtn.set(pad, top, pad + sysW, top + h);
 
+        float chevW = dp(36);
+        expandBtn.set(getWidth() - pad - chevW, top, getWidth() - pad, top + h);
+
         float left = systemBtn.right + dp(4);
         if (suggestWords.isEmpty()) return;
-        float usable = getWidth() - left - pad;
+        float usable = expandBtn.left - dp(2) - left;
         float chipW = usable / suggestWords.size();
         for (int i = 0; i < suggestWords.size(); i++) {
             float x = left + i * chipW;
@@ -574,9 +593,9 @@ public class KlavaKeyboardView extends View {
     @Override
     protected void onDraw(Canvas canvas) {
         canvas.drawRect(0, 0, getWidth(), getHeight(), bgPaint);
-        canvas.drawRect(0, 0, getWidth(), suggestH, barPaint);
-        canvas.drawLine(0, suggestH, getWidth(), suggestH, dividerPaint);
         long now = SystemClock.uptimeMillis();
+        canvas.save();
+        canvas.clipRect(0, suggestH + panelH, getWidth(), getHeight());
         if (layoutAnimating && !outgoingKeys.isEmpty()) {
             float fadeOut = 1f - layoutAnimT;
             float slide = dp(18) * layoutAnimT * layoutAnimDir;
@@ -584,6 +603,12 @@ public class KlavaKeyboardView extends View {
             drawKeyList(canvas, keys, layoutAnimT, slide * 0.35f, now, false);
         } else {
             drawKeyList(canvas, keys, 1f, 0f, now, false);
+        }
+        canvas.restore();
+        canvas.drawRect(0, 0, getWidth(), suggestH, barPaint);
+        canvas.drawLine(0, suggestH, getWidth(), suggestH, dividerPaint);
+        if (aiPanelOpen && panelH > 0f) {
+            drawAiPanel(canvas);
         }
         if ((spaceTracking && Math.abs(spaceDragDx) > dp(6)) || now < langStripUntil) {
             drawLanguageStrip(canvas, now);
@@ -609,8 +634,13 @@ public class KlavaKeyboardView extends View {
             else if (kind == WordDictionary.KIND_CORRECT) tp = correctTextPaint;
             tp.setTextSize(dp(14));
             float ty = r.centerY() - (tp.descent() + tp.ascent()) / 2f;
-            canvas.drawText(ellipsize(suggestWords.get(i), tp, r.width() - dp(10)), r.centerX(), ty, tp);
+            if (replaceTo != null && replaceTo.equals(suggestWords.get(i)) && replaceFrom != null) {
+                drawReplaceSwap(canvas, r, tp, ty);
+            } else {
+                canvas.drawText(ellipsize(suggestWords.get(i), tp, r.width() - dp(10)), r.centerX(), ty, tp);
+            }
         }
+        drawExpandChevron(canvas);
 
         if (langToast != null && now < langToastUntil) {
             float tw = langToastPaint.measureText(langToast) + dp(24);
@@ -702,6 +732,20 @@ public class KlavaKeyboardView extends View {
                     pressedKey = null;
                     // Hold ~280ms → freeze zone radius (no IME switch).
                     handler.postDelayed(normalHold, 280);
+                    invalidate();
+                    return true;
+                }
+
+                if (expandBtn.contains(downX, downY)) {
+                    expandPressed = true;
+                    pressedKey = null;
+                    invalidate();
+                    return true;
+                }
+
+                if (aiPanelOpen && aiCard.contains(downX, downY)) {
+                    aiCardPressed = true;
+                    pressedKey = null;
                     invalidate();
                     return true;
                 }
@@ -810,6 +854,22 @@ public class KlavaKeyboardView extends View {
                 handler.removeCallbacks(normalHold);
                 handler.removeCallbacks(altLongPress);
 
+                if (expandPressed) {
+                    boolean tap = expandBtn.contains(x, y) && Math.hypot(x - downX, y - downY) < dp(24);
+                    expandPressed = false;
+                    if (tap) toggleAiPanel();
+                    invalidate();
+                    return true;
+                }
+
+                if (aiCardPressed) {
+                    boolean tap = aiCard.contains(x, y) && Math.hypot(x - downX, y - downY) < dp(24);
+                    aiCardPressed = false;
+                    if (tap) applyPlaceholderSuggestion();
+                    invalidate();
+                    return true;
+                }
+
                 if (systemBtnPressed || normalBtnTracking) {
                     boolean didHold = normalBtnDidHold;
                     systemBtnPressed = false;
@@ -832,7 +892,11 @@ public class KlavaKeyboardView extends View {
 
                 int sug = hitSuggestion(downX, downY);
                 if (sug >= 0 && Math.hypot(x - downX, y - downY) < dp(24)) {
-                    commitSuggestion(suggestWords.get(sug));
+                    if (aiPanelOpen) {
+                        aiPanelOpen = false;
+                        requestLayout();
+                    }
+                    commitSuggestion(suggestWords.get(sug), suggestKinds.get(sug));
                     spaceTracking = false;
                     backspaceTracking = false;
                     invalidate();
@@ -885,6 +949,10 @@ public class KlavaKeyboardView extends View {
                     return true;
                 }
 
+                if (y < suggestH + panelH || downY < suggestH + panelH) {
+                    invalidate();
+                    return true;
+                }
                 commitAt(x, y);
                 return true;
             }
@@ -897,6 +965,8 @@ public class KlavaKeyboardView extends View {
                 backspaceTracking = false;
                 backspaceDidFull = false;
                 systemBtnPressed = false;
+                expandPressed = false;
+                aiCardPressed = false;
                 normalBtnTracking = false;
                 normalBtnDidHold = false;
                 // keep zoneFrozen sticky across cancel of other gestures
@@ -913,6 +983,80 @@ public class KlavaKeyboardView extends View {
             default:
                 return super.onTouchEvent(event);
         }
+    }
+
+    private void drawReplaceSwap(Canvas canvas, RectF r, Paint tp, float ty) {
+        float t = Math.min(1f, (SystemClock.uptimeMillis() - replaceStart) / (float) REPLACE_MS);
+        // Quiet ease: old word slips left and fades, new word arrives from the right.
+        float slide = dp(7) * t;
+        int oldAlpha = tp.getAlpha();
+        tp.setAlpha(Math.round(oldAlpha * (1f - t)));
+        canvas.drawText(ellipsize(replaceFrom, tp, r.width() - dp(10)), r.centerX() - slide, ty, tp);
+        tp.setAlpha(Math.round(oldAlpha * t));
+        canvas.drawText(ellipsize(replaceTo, tp, r.width() - dp(10)), r.centerX() + dp(7) - slide, ty, tp);
+        tp.setAlpha(oldAlpha);
+    }
+
+    private void toggleAiPanel() {
+        aiPanelOpen = !aiPanelOpen;
+        requestLayout();
+        invalidate();
+    }
+
+    private void drawExpandChevron(Canvas canvas) {
+        if (expandBtn.isEmpty()) return;
+        if (expandPressed) {
+            canvas.drawRoundRect(expandBtn, dp(8), dp(8), keyPressPaint);
+        }
+        float cx = expandBtn.centerX();
+        float cy = expandBtn.centerY();
+        float arm = dp(5.5f);
+        Path chev = new Path();
+        if (aiPanelOpen) {
+            chev.moveTo(cx - arm, cy + arm * 0.35f);
+            chev.lineTo(cx, cy - arm * 0.55f);
+            chev.lineTo(cx + arm, cy + arm * 0.35f);
+        } else {
+            chev.moveTo(cx - arm, cy - arm * 0.35f);
+            chev.lineTo(cx, cy + arm * 0.55f);
+            chev.lineTo(cx + arm, cy - arm * 0.35f);
+        }
+        Paint stroke = chipTextPaint;
+        int oldStyle = stroke.getStyle() == Paint.Style.STROKE ? 1 : 0;
+        float oldWidth = stroke.getStrokeWidth();
+        Paint.Cap oldCap = stroke.getStrokeCap();
+        stroke.setStyle(Paint.Style.STROKE);
+        stroke.setStrokeWidth(dp(1.7f));
+        stroke.setStrokeCap(Paint.Cap.ROUND);
+        stroke.setStrokeJoin(Paint.Join.ROUND);
+        canvas.drawPath(chev, stroke);
+        stroke.setStyle(Paint.Style.FILL);
+        stroke.setStrokeWidth(oldWidth);
+        if (oldCap != null) stroke.setStrokeCap(oldCap);
+        if (oldStyle == 1) stroke.setStyle(Paint.Style.STROKE);
+    }
+
+    private void drawAiPanel(Canvas canvas) {
+        float top = suggestH;
+        canvas.drawRect(0, top, getWidth(), top + panelH, barPaint);
+        float pad = dp(10);
+        RectF card = new RectF(pad, top + dp(8), getWidth() - pad, top + panelH - dp(8));
+        aiCard.set(card);
+        canvas.drawRoundRect(card, dp(10), dp(10), aiCardPressed ? keyPressPaint : chipPaint);
+        chipTextPaint.setTextAlign(Paint.Align.LEFT);
+        chipTextPaint.setTextSize(dp(14));
+        float tx = card.left + dp(12);
+        float titleY = card.top + dp(22);
+        canvas.drawText("Морфология · ИИ", tx, titleY, chipTextPaint);
+        int old = hintPaint.getAlpha();
+        hintPaint.setTextAlign(Paint.Align.LEFT);
+        hintPaint.setTextSize(dp(12));
+        hintPaint.setAlpha(200);
+        canvas.drawText("Скоро · место под исправление", tx, titleY + dp(18), hintPaint);
+        hintPaint.setAlpha(old);
+        hintPaint.setTextAlign(Paint.Align.CENTER);
+        chipTextPaint.setTextAlign(Paint.Align.CENTER);
+        canvas.drawLine(0, top + panelH, getWidth(), top + panelH, dividerPaint);
     }
 
     private int hitSuggestion(float x, float y) {
@@ -961,13 +1105,71 @@ public class KlavaKeyboardView extends View {
         }
     }
 
-    private void commitSuggestion(String word) {
+    private void applyPlaceholderSuggestion() {
+        String word = suggestionToApply();
+        if (word == null) return;
+        int kind = WordDictionary.KIND_CORRECT;
+        for (int i = 0; i < suggestWords.size(); i++) {
+            if (word.equals(suggestWords.get(i))) {
+                kind = suggestKinds.get(i);
+                break;
+            }
+        }
+        if (aiPanelOpen) {
+            aiPanelOpen = false;
+            requestLayout();
+        }
+        commitSuggestion(word, kind);
+    }
+
+    /** A real chip already on the strip. Never invents a correction. */
+    private String suggestionToApply() {
+        if (listener == null) return null;
+        String prefix = safe(listener.currentWordPrefix());
+        if (prefix.isEmpty()) return null;
+        String complete = null;
+        for (int i = 0; i < suggestWords.size(); i++) {
+            String w = suggestWords.get(i);
+            int kind = i < suggestKinds.size() ? suggestKinds.get(i) : WordDictionary.KIND_COMPLETE;
+            if (w == null || w.equalsIgnoreCase(prefix)) continue;
+            if (kind == WordDictionary.KIND_CORRECT) return w;
+            if (kind == WordDictionary.KIND_COMPLETE && complete == null) complete = w;
+        }
+        return complete;
+    }
+
+    private void commitSuggestion(String word, int kind) {
         if (listener == null || word == null) return;
-        // Replace current word using full-sentence-aware suggestion.
-        listener.replaceCurrentWord(word);
+        String prefix = safe(listener.currentWordPrefix());
+        boolean swap = !prefix.isEmpty()
+                && !prefix.equals(word)
+                && kind != WordDictionary.KIND_NEXT
+                && kind != WordDictionary.KIND_TYPED;
+        if (swap) {
+            replaceFrom = prefix;
+            replaceTo = word;
+            replaceStart = SystemClock.uptimeMillis();
+            listener.replaceCurrentWordAnimated(word);
+            handler.postDelayed(replaceTick, 16);
+        } else {
+            listener.replaceCurrentWord(word);
+        }
         if (shift && !caps) shift = false;
         refreshSuggestions();
     }
+
+    private final Runnable replaceTick = new Runnable() {
+        @Override public void run() {
+            if (replaceTo == null) return;
+            long elapsed = SystemClock.uptimeMillis() - replaceStart;
+            invalidate();
+            if (elapsed < REPLACE_MS) handler.postDelayed(this, 16);
+            else {
+                replaceFrom = null;
+                replaceTo = null;
+            }
+        }
+    };
 
     private void startLanguageSwitch(float dir) {
         outgoingKeys.clear();

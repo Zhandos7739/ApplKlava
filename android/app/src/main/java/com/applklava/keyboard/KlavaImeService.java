@@ -1,6 +1,14 @@
 package com.applklava.keyboard;
 
+import android.graphics.Color;
 import android.inputmethodservice.InputMethodService;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.BackgroundColorSpan;
+import android.text.style.ForegroundColorSpan;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.ExtractedText;
@@ -13,6 +21,34 @@ import androidx.core.view.ViewCompat;
 public class KlavaImeService extends InputMethodService implements KlavaKeyboardView.Listener {
 
     private KlavaKeyboardView keyboardView;
+    private final Handler replaceHandler = new Handler(Looper.getMainLooper());
+    private boolean replaceRunning;
+    private String replaceTarget;
+    private long replaceStarted;
+    private static final long REPLACE_MS = 190L;
+
+    private final Runnable replaceStep = new Runnable() {
+        @Override public void run() {
+            if (!replaceRunning || replaceTarget == null) return;
+            InputConnection ic = getCurrentInputConnection();
+            if (ic == null) {
+                replaceRunning = false;
+                return;
+            }
+            float t = Math.min(1f, (SystemClock.uptimeMillis() - replaceStarted) / (float) REPLACE_MS);
+            String prefix = currentWordPrefix();
+            if (t < 0.5f) {
+                // Soft mark, then the current letters fade. The word stays until the swap.
+                showComposing(ic, prefix.isEmpty() ? replaceTarget : prefix, 1f - t * 1.6f, true);
+                replaceHandler.postDelayed(this, 16);
+            } else if (t < 1f) {
+                showComposing(ic, replaceTarget, (t - 0.5f) * 2f, false);
+                replaceHandler.postDelayed(this, 16);
+            } else {
+                finishReplace(ic);
+            }
+        }
+    };
 
     @Override
     public View onCreateInputView() {
@@ -90,6 +126,100 @@ public class KlavaImeService extends InputMethodService implements KlavaKeyboard
 
     @Override
     public void replaceCurrentWord(String word) {
+        cancelReplace(false);
+        commitReplacement(word);
+    }
+
+    @Override
+    public void replaceCurrentWordAnimated(String word) {
+        if (word == null || word.isEmpty()) return;
+        InputConnection ic = getCurrentInputConnection();
+        if (ic == null) return;
+        cancelReplace(false);
+        String prefix = currentWordPrefix();
+        if (prefix.isEmpty() || prefix.equals(word)) {
+            commitReplacement(word);
+            return;
+        }
+        replaceRunning = true;
+        replaceTarget = word;
+        replaceStarted = SystemClock.uptimeMillis();
+        ic.beginBatchEdit();
+        try {
+            int end = selectionEnd(ic);
+            int start = Math.max(0, end - prefix.length());
+            ic.setComposingRegion(start, end);
+            showComposing(ic, prefix, 1f, true);
+        } finally {
+            ic.endBatchEdit();
+        }
+        replaceHandler.postDelayed(replaceStep, 16);
+    }
+
+    private void showComposing(InputConnection ic, String text, float alpha, boolean marked) {
+        if (text == null) text = "";
+        int a = Math.max(36, Math.min(255, Math.round(255 * alpha)));
+        SpannableString span = new SpannableString(text);
+        boolean light = getSharedPreferences("applklava", MODE_PRIVATE).getBoolean("lightTheme", false);
+        int rgb = light ? 0x1C1C1E : 0xF2F2F7;
+        int fg = Color.argb(a, Color.red(rgb), Color.green(rgb), Color.blue(rgb));
+        span.setSpan(new ForegroundColorSpan(fg), 0, span.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        if (marked && span.length() > 0) {
+            span.setSpan(new BackgroundColorSpan(Color.argb(48, 174, 174, 178)),
+                    0, span.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        ic.setComposingText(span, 1);
+    }
+
+    private void finishReplace(InputConnection ic) {
+        String word = replaceTarget;
+        replaceRunning = false;
+        replaceTarget = null;
+        replaceHandler.removeCallbacks(replaceStep);
+        if (word == null) return;
+        ic.beginBatchEdit();
+        try {
+            ic.commitText(word + " ", 1);
+            ic.finishComposingText();
+        } finally {
+            ic.endBatchEdit();
+        }
+        if (keyboardView != null) keyboardView.refreshSuggestions();
+    }
+
+    private void cancelReplace(boolean commitPending) {
+        if (!replaceRunning) return;
+        replaceHandler.removeCallbacks(replaceStep);
+        String word = replaceTarget;
+        replaceRunning = false;
+        replaceTarget = null;
+        InputConnection ic = getCurrentInputConnection();
+        if (ic == null) return;
+        if (commitPending && word != null) {
+            finishReplaceKeep(ic, word);
+        } else {
+            ic.finishComposingText();
+        }
+    }
+
+    private void finishReplaceKeep(InputConnection ic, String word) {
+        ic.beginBatchEdit();
+        try {
+            ic.commitText(word + " ", 1);
+            ic.finishComposingText();
+        } finally {
+            ic.endBatchEdit();
+        }
+    }
+
+    private int selectionEnd(InputConnection ic) {
+        ExtractedText et = ic.getExtractedText(new ExtractedTextRequest(), 0);
+        if (et != null) return et.selectionEnd;
+        CharSequence before = ic.getTextBeforeCursor(240, 0);
+        return before == null ? 0 : before.length();
+    }
+
+    private void commitReplacement(String word) {
         if (word == null || word.isEmpty()) return;
         InputConnection ic = getCurrentInputConnection();
         if (ic == null) return;
@@ -164,6 +294,7 @@ public class KlavaImeService extends InputMethodService implements KlavaKeyboard
 
     @Override
     public void onKey(String label) {
+        if (replaceRunning) cancelReplace(true);
         InputConnection ic = getCurrentInputConnection();
         if (ic == null) return;
 
