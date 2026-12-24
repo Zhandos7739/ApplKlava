@@ -1,214 +1,241 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/setupScroll"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:fillViewport="true"
-    android:background="#071018">
+    android:background="#1C1C1E"
+    android:scrollbars="none">
 
     <LinearLayout
+        android:id="@+id/setupRoot"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="20dp">
+        android:paddingStart="20dp"
+        android:paddingEnd="20dp"
+        android:paddingTop="20dp"
+        android:paddingBottom="28dp">
 
         <TextView
+            android:id="@+id/setupTitle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="ApplKlava"
-            android:textColor="#E8F1FF"
+            android:textColor="#F2F2F7"
             android:textSize="28sp"
             android:textStyle="bold" />
 
         <TextView
+            android:id="@+id/setupSubtitle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="Системная клавиатура с динамической зоной"
-            android:textColor="#8AA0BD"
-            android:textSize="14sp" />
+            android:text="Системная клавиатура"
+            android:textColor="#AEAEB2"
+            android:textSize="15sp" />
 
         <TextView
             android:id="@+id/statusText"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
-            android:background="#16253B"
+            android:layout_marginTop="16dp"
+            android:background="@drawable/setup_card"
             android:padding="14dp"
-            android:textColor="#E8F1FF"
-            android:textSize="15sp" />
+            android:textColor="#F2F2F7"
+            android:textSize="15sp"
+            android:lineSpacingExtra="2dp" />
 
         <Button
             android:id="@+id/btnEnable"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:text="1. Включить ApplKlava"
-            android:backgroundTint="#3DD6C6"
-            android:textColor="#041018" />
+            style="@style/SetupBtnPrimary"
+            android:layout_marginTop="16dp"
+            android:text="1. Включить ApplKlava" />
 
         <Button
             android:id="@+id/btnChoose"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            style="@style/SetupBtnPrimary"
             android:layout_marginTop="8dp"
-            android:text="2. Выбрать ApplKlava"
-            android:backgroundTint="#6EA8FF"
-            android:textColor="#041018" />
+            android:text="2. Выбрать ApplKlava" />
 
         <Button
             android:id="@+id/btnPicker"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            style="@style/SetupBtnQuiet"
             android:layout_marginTop="8dp"
-            android:text="Сменить клавиатуру (системный выбор)"
-            android:backgroundTint="#274066"
-            android:textColor="#E8F1FF" />
+            android:text="Системный выбор клавиатуры" />
 
         <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="22dp"
-            android:text="Проверка ввода"
-            android:textColor="#E8F1FF"
-            android:textSize="16sp"
-            android:textStyle="bold" />
+            android:id="@+id/labelTest"
+            style="@style/SetupSection"
+            android:text="Проверка ввода" />
 
         <EditText
             android:id="@+id/testField"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:background="#0F1B2D"
+            android:background="@drawable/setup_field"
+            android:gravity="top|start"
             android:hint="Тапни сюда и печатай"
-            android:textColorHint="#8AA0BD"
-            android:textColor="#E8F1FF"
-            android:padding="14dp"
+            android:inputType="textMultiLine"
+            android:minHeight="88dp"
             android:minLines="3"
-            android:gravity="top"
-            android:inputType="textMultiLine" />
+            android:padding="14dp"
+            android:textColor="#F2F2F7"
+            android:textColorHint="#8E8E93"
+            android:textSize="16sp" />
 
         <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="22dp"
-            android:text="Ширина зоны (Нано)"
-            android:textColor="#E8F1FF"
-            android:textSize="16sp"
-            android:textStyle="bold" />
+            android:id="@+id/labelZone"
+            style="@style/SetupSection"
+            android:text="Ширина зоны" />
 
-        <TextView
-            android:id="@+id/zoneVal"
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="1.45×"
-            android:textColor="#3DD6C6"
-            android:textSize="14sp" />
+            android:layout_marginTop="8dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/zoneHint"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Нано"
+                android:textColor="#AEAEB2"
+                android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/zoneVal"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="1.45×"
+                android:textColor="#F2F2F7"
+                android:textSize="14sp" />
+        </LinearLayout>
 
         <SeekBar
             android:id="@+id/zoneBar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp" />
+            android:layout_marginTop="2dp"
+            android:paddingStart="0dp"
+            android:paddingEnd="0dp" />
 
         <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="22dp"
-            android:text="Клавиатура"
-            android:textColor="#E8F1FF"
-            android:textSize="16sp"
-            android:textStyle="bold" />
+            android:id="@+id/labelKeys"
+            style="@style/SetupSection"
+            android:text="Клавиатура" />
 
-        <CheckBox
-            android:id="@+id/chkHaptic"
+        <LinearLayout
+            android:id="@+id/hapticRow"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="48dp"
             android:layout_marginTop="8dp"
-            android:checked="true"
-            android:text="Вибрация при нажатии"
-            android:textColor="#E8F1FF"
-            android:buttonTint="#3DD6C6" />
+            android:background="@drawable/setup_card"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="14dp"
+            android:paddingEnd="8dp">
+
+            <TextView
+                android:id="@+id/hapticLabel"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Вибрация при нажатии"
+                android:textColor="#F2F2F7"
+                android:textSize="16sp" />
+
+            <CheckBox
+                android:id="@+id/chkHaptic"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:checked="true"
+                android:buttonTint="#F2F2F7"
+                android:minWidth="48dp"
+                android:minHeight="48dp" />
+        </LinearLayout>
 
         <TextView
+            android:id="@+id/labelTheme"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="14dp"
             android:text="Тема"
-            android:textColor="#E8F1FF"
-            android:textSize="15sp" />
+            android:textColor="#AEAEB2"
+            android:textSize="14sp" />
 
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="48dp"
             android:layout_marginTop="8dp"
             android:orientation="horizontal">
 
             <Button
                 android:id="@+id/btnThemeDark"
+                style="@style/SetupBtnQuiet"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
+                android:layout_height="match_parent"
                 android:layout_marginEnd="6dp"
-                android:text="Тёмная"
-                android:backgroundTint="#274066"
-                android:textColor="#E8F1FF" />
+                android:layout_weight="1"
+                android:text="Тёмная" />
 
             <Button
                 android:id="@+id/btnThemeLight"
+                style="@style/SetupBtnQuiet"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
+                android:layout_height="match_parent"
                 android:layout_marginStart="6dp"
-                android:text="Светлая"
-                android:backgroundTint="#274066"
-                android:textColor="#E8F1FF" />
+                android:layout_weight="1"
+                android:text="Светлая" />
         </LinearLayout>
 
         <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="22dp"
-            android:text="Свой словарь"
-            android:textColor="#E8F1FF"
-            android:textSize="16sp"
-            android:textStyle="bold" />
+            android:id="@+id/labelDict"
+            style="@style/SetupSection"
+            android:text="Свой словарь" />
 
         <TextView
+            android:id="@+id/dictHint"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="Впиши слово вручную — оно появится в подсказках и не будет считаться опечаткой."
-            android:textColor="#8AA0BD"
+            android:text="Слово попадёт в подсказки и не будет считаться опечаткой."
+            android:textColor="#AEAEB2"
             android:textSize="13sp" />
 
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="48dp"
             android:layout_marginTop="8dp"
+            android:gravity="center_vertical"
             android:orientation="horizontal">
 
             <EditText
                 android:id="@+id/dictField"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="match_parent"
                 android:layout_weight="1"
-                android:background="#0F1B2D"
+                android:background="@drawable/setup_field"
                 android:hint="новое слово"
                 android:imeOptions="actionDone"
                 android:inputType="text"
                 android:maxLines="1"
-                android:padding="12dp"
-                android:textColor="#E8F1FF"
-                android:textColorHint="#8AA0BD" />
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:textColor="#F2F2F7"
+                android:textColorHint="#8E8E93"
+                android:textSize="16sp" />
 
             <Button
                 android:id="@+id/btnDictAdd"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                style="@style/SetupBtnPrimary"
+                android:layout_width="112dp"
+                android:layout_height="match_parent"
                 android:layout_marginStart="8dp"
-                android:text="Добавить"
-                android:backgroundTint="#3DD6C6"
-                android:textColor="#041018" />
+                android:text="Добавить" />
         </LinearLayout>
 
         <LinearLayout
@@ -219,12 +246,13 @@
             android:orientation="vertical" />
 
         <TextView
+            android:id="@+id/setupHelp"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="18dp"
-            android:text="Сверху «Обыч.» — зажми, чтобы зафиксировать радиус зоны (не уходит на системную клаву). Кнопка 123 — цифры и символы. Свайп по пробелу — RU ↔ EN. Зажми «е» — «ё». Кнопка 😊 — эмодзи. Подсказки видят всё предложение."
-            android:textColor="#8AA0BD"
-            android:textSize="13sp" />
-
+            android:text="«Обыч.» — зажми, чтобы зафиксировать зону. 123 — цифры. Свайп по пробелу меняет язык. Зажми «е» для «ё», «-» для «—»."
+            android:textColor="#AEAEB2"
+            android:textSize="13sp"
+            android:lineSpacingExtra="2dp" />
     </LinearLayout>
 </ScrollView>

@@ -3,24 +3,42 @@ package com.applklava.keyboard;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.view.Gravity;
+import android.view.View;
+import android.view.Window;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 
 public class SetupActivity extends AppCompatActivity {
 
     private TextView statusText;
     private TextView zoneVal;
     private SharedPreferences prefs;
+    private boolean light;
+
+    private int bg;
+    private int card;
+    private int field;
+    private int text;
+    private int muted;
+    private int primary;
+    private int quiet;
+    private int onPrimary;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -40,6 +58,8 @@ public class SetupActivity extends AppCompatActivity {
         Button btnThemeLight = findViewById(R.id.btnThemeLight);
         EditText dictField = findViewById(R.id.dictField);
         Button btnDictAdd = findViewById(R.id.btnDictAdd);
+
+        applyChrome();
 
         float zone = prefs.getFloat("zoneWidth", 1.45f);
         zoneBar.setMax(120);
@@ -76,14 +96,13 @@ public class SetupActivity extends AppCompatActivity {
         chkHaptic.setOnCheckedChangeListener((buttonView, isChecked) ->
                 prefs.edit().putBoolean("haptic", isChecked).apply());
 
-        refreshThemeButtons(btnThemeDark, btnThemeLight);
         btnThemeDark.setOnClickListener(v -> {
             prefs.edit().putBoolean("lightTheme", false).apply();
-            refreshThemeButtons(btnThemeDark, btnThemeLight);
+            applyChrome();
         });
         btnThemeLight.setOnClickListener(v -> {
             prefs.edit().putBoolean("lightTheme", true).apply();
-            refreshThemeButtons(btnThemeDark, btnThemeLight);
+            applyChrome();
         });
 
         btnDictAdd.setOnClickListener(v -> addDictWord(dictField));
@@ -94,12 +113,112 @@ public class SetupActivity extends AppCompatActivity {
         renderDictList();
     }
 
-    private void refreshThemeButtons(Button dark, Button light) {
-        boolean lightOn = prefs.getBoolean("lightTheme", false);
-        dark.setBackgroundTintList(android.content.res.ColorStateList.valueOf(lightOn ? 0xFF274066 : 0xFF3DD6C6));
-        light.setBackgroundTintList(android.content.res.ColorStateList.valueOf(lightOn ? 0xFF3DD6C6 : 0xFF274066));
-        dark.setTextColor(lightOn ? 0xFFE8F1FF : 0xFF041018);
-        light.setTextColor(lightOn ? 0xFF041018 : 0xFFE8F1FF);
+    private void applyChrome() {
+        light = prefs.getBoolean("lightTheme", false);
+        if (light) {
+            bg = 0xFFF2F2F7;
+            card = 0xFFFFFFFF;
+            field = 0xFFFFFFFF;
+            text = 0xFF1C1C1E;
+            muted = 0xFF636366;
+            primary = 0xFF5B7C99;
+            quiet = 0xFFE5E5EA;
+            onPrimary = 0xFFFFFFFF;
+        } else {
+            bg = 0xFF1C1C1E;
+            card = 0xFF2C2C2E;
+            field = 0xFF2C2C2E;
+            text = 0xFFF2F2F7;
+            muted = 0xFFAEAEB2;
+            primary = 0xFF3D4C63;
+            quiet = 0xFF3A3A3C;
+            onPrimary = 0xFFFFFFFF;
+        }
+
+        Window window = getWindow();
+        window.setStatusBarColor(bg);
+        window.setNavigationBarColor(bg);
+        WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(window, window.getDecorView());
+        if (bars != null) {
+            bars.setAppearanceLightStatusBars(light);
+            bars.setAppearanceLightNavigationBars(light);
+        }
+
+        ScrollView scroll = findViewById(R.id.setupScroll);
+        scroll.setBackgroundColor(bg);
+        findViewById(R.id.setupRoot).setBackgroundColor(bg);
+
+        tintText(R.id.setupTitle, text);
+        tintText(R.id.setupSubtitle, muted);
+        tintText(R.id.statusText, text);
+        tintText(R.id.labelTest, text);
+        tintText(R.id.labelZone, text);
+        tintText(R.id.zoneHint, muted);
+        tintText(R.id.zoneVal, text);
+        tintText(R.id.labelKeys, text);
+        tintText(R.id.hapticLabel, text);
+        tintText(R.id.labelTheme, muted);
+        tintText(R.id.labelDict, text);
+        tintText(R.id.dictHint, muted);
+        tintText(R.id.setupHelp, muted);
+
+        paintRound(statusText, card);
+        paintRound(findViewById(R.id.hapticRow), card);
+        paintField(findViewById(R.id.testField));
+        paintField(findViewById(R.id.dictField));
+
+        paintPrimary(findViewById(R.id.btnEnable));
+        paintPrimary(findViewById(R.id.btnChoose));
+        paintQuiet(findViewById(R.id.btnPicker));
+        paintPrimary(findViewById(R.id.btnDictAdd));
+
+        boolean lightOn = light;
+        paintThemeButton(findViewById(R.id.btnThemeDark), !lightOn);
+        paintThemeButton(findViewById(R.id.btnThemeLight), lightOn);
+
+        CheckBox chk = findViewById(R.id.chkHaptic);
+        chk.setButtonTintList(ColorStateList.valueOf(text));
+
+        renderDictList();
+    }
+
+    private void tintText(int id, int color) {
+        TextView tv = findViewById(id);
+        if (tv != null) tv.setTextColor(color);
+    }
+
+    private void paintField(EditText edit) {
+        paintRound(edit, field);
+        edit.setTextColor(text);
+        edit.setHintTextColor(muted);
+    }
+
+    private void paintPrimary(Button btn) {
+        paintRound(btn, primary);
+        btn.setTextColor(onPrimary);
+        btn.setBackgroundTintList(null);
+    }
+
+    private void paintQuiet(Button btn) {
+        paintRound(btn, quiet);
+        btn.setTextColor(text);
+        btn.setBackgroundTintList(null);
+    }
+
+    private void paintThemeButton(Button btn, boolean selected) {
+        if (selected) paintPrimary(btn);
+        else paintQuiet(btn);
+    }
+
+    private void paintRound(View view, int color) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(dp(12));
+        view.setBackground(d);
+    }
+
+    private float dp(float v) {
+        return v * getResources().getDisplayMetrics().density;
     }
 
     private void addDictWord(EditText field) {
@@ -122,31 +241,52 @@ public class SetupActivity extends AppCompatActivity {
 
     private void renderDictList() {
         LinearLayout list = findViewById(R.id.dictList);
+        if (list == null) return;
         list.removeAllViews();
         UserLexicon lex = currentLexicon();
         if (lex.size() == 0) {
             TextView empty = new TextView(this);
             empty.setText("Пока пусто");
-            empty.setTextColor(0xFF8AA0BD);
-            empty.setPadding(0, 8, 0, 8);
+            empty.setTextColor(muted);
+            empty.setTextSize(14);
+            empty.setPadding(dpInt(2), dpInt(8), 0, dpInt(4));
             list.addView(empty);
             return;
         }
+        int rowH = dpInt(48);
         for (String word : lex.all()) {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setPadding(0, 6, 0, 6);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setBackground(round(card));
+            LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, rowH);
+            rowLp.topMargin = dpInt(6);
+            row.setLayoutParams(rowLp);
+            row.setPadding(dpInt(14), 0, dpInt(6), 0);
 
             TextView label = new TextView(this);
             label.setText(word);
-            label.setTextColor(0xFFE8F1FF);
+            label.setTextColor(text);
             label.setTextSize(16);
-            label.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            label.setGravity(Gravity.CENTER_VERTICAL);
+            label.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
 
             Button del = new Button(this);
             del.setText("Удалить");
-            del.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF274066));
-            del.setTextColor(0xFFE8F1FF);
+            del.setAllCaps(false);
+            del.setTextSize(14);
+            del.setTextColor(text);
+            del.setBackground(round(quiet));
+            del.setBackgroundTintList(null);
+            del.setMinWidth(0);
+            del.setMinimumWidth(0);
+            del.setMinHeight(0);
+            del.setMinimumHeight(0);
+            del.setPadding(dpInt(10), 0, dpInt(10), 0);
+            del.setStateListAnimator(null);
+            LinearLayout.LayoutParams delLp = new LinearLayout.LayoutParams(dpInt(96), dpInt(36));
+            del.setLayoutParams(delLp);
             del.setOnClickListener(v -> {
                 UserLexicon next = currentLexicon();
                 next.remove(word);
@@ -160,9 +300,21 @@ public class SetupActivity extends AppCompatActivity {
         }
     }
 
+    private GradientDrawable round(int color) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(dp(12));
+        return d;
+    }
+
+    private int dpInt(float v) {
+        return Math.round(dp(v));
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
+        applyChrome();
         refreshStatus();
     }
 
@@ -194,7 +346,8 @@ public class SetupActivity extends AppCompatActivity {
         } else if (!selected) {
             statusText.setText("Клавиатура включена. Нажми «Выбрать ApplKlava» и укажи её.");
         } else {
-            statusText.setText("Готово: ApplKlava — текущая клавиатура.\nЗажми «Обыч.» — фикс. радиус зоны (не системная клава).");
+            statusText.setText("Готово: ApplKlava — текущая клавиатура.\nЗажми «Обыч.» — фикс. радиус зоны.");
         }
+        statusText.setTextColor(text);
     }
 }
