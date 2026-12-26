@@ -167,84 +167,205 @@ public final class WordDictionary {
             "zxcvbnm"
     };
 
-    private final Map<Character, Float> nextBoostRu = new HashMap<>();
-    private final Map<Character, Float> nextBoostEn = new HashMap<>();
-    private final Map<String, List<String>> nextRu = new HashMap<>();
-    private final Map<String, List<String>> nextEn = new HashMap<>();
-    private final Map<String, List<String>> triRu = new HashMap<>();
-    private final Map<String, List<String>> triEn = new HashMap<>();
-    private final Map<String, Integer> rankRu = new HashMap<>();
-    private final Map<String, Integer> rankEn = new HashMap<>();
-    private final String[] ruWords;
-    private final String[] enWords;
-    private final float maxBoostRu;
-    private final float maxBoostEn;
+    private volatile Map<Character, Float> nextBoostRu = new HashMap<>();
+    private volatile Map<Character, Float> nextBoostEn = new HashMap<>();
+    private volatile Map<String, List<String>> nextRu = new HashMap<>();
+    private volatile Map<String, List<String>> nextEn = new HashMap<>();
+    private volatile Map<String, List<String>> triRu = new HashMap<>();
+    private volatile Map<String, List<String>> triEn = new HashMap<>();
+    private volatile Map<String, Integer> rankRu = new HashMap<>();
+    private volatile Map<String, Integer> rankEn = new HashMap<>();
+    private volatile String[] ruWords = new String[0];
+    private volatile String[] enWords = new String[0];
+    private volatile float maxBoostRu = 1f;
+    private volatile float maxBoostEn = 1f;
     private final Set<String> userRu = new HashSet<>();
     private final Set<String> userEn = new HashSet<>();
     /** Folded spelling forms. A hit is never rewritten into another form. */
-    private final FormIndex formsRu;
-    private final FormIndex formsEn;
+    private volatile FormIndex formsRu = FormIndex.missing();
+    private volatile FormIndex formsEn = FormIndex.missing();
     /** Public-domain n-gram counts. Missing assets fall back to the hardcoded hints. */
-    private final NgramLanguageModel modelRu;
-    private final NgramLanguageModel modelEn;
+    private volatile NgramLanguageModel modelRu = NgramLanguageModel.missing("ru");
+    private volatile NgramLanguageModel modelEn = NgramLanguageModel.missing("en");
     /** prefix → next letter → weight, built once so a key tap does not rescan the lexicon. */
-    private final Map<String, Map<Character, Float>> nextIndexRu = new HashMap<>();
-    private final Map<String, Map<Character, Float>> nextIndexEn = new HashMap<>();
+    private volatile Map<String, Map<Character, Float>> nextIndexRu = new HashMap<>();
+    private volatile Map<String, Map<Character, Float>> nextIndexEn = new HashMap<>();
     private static final int NEXT_INDEX_PREFIX = 16;
+    private volatile boolean loadFinished;
+    private volatile Runnable onReady;
 
     public WordDictionary() {
-        this(null);
+        this(null, false, null);
     }
 
     public WordDictionary(Context context) {
-        ruWords = unique(concat(loadWords(context, "lexicon_ru.txt", LexiconRu.WORDS), RU_SLANG));
-        enWords = unique(concat(loadWords(context, "lexicon_en.txt", LexiconEn.WORDS), EN_SLANG));
+        this(context, context != null, null);
+    }
+
+    public WordDictionary(Context context, Runnable onReady) {
+        this(context, context != null, onReady);
+    }
+
+    /**
+     * @param background when true, return immediately and load assets on a worker thread.
+     *                   Until forms are ready, typing works and autocorrect does not rewrite.
+     */
+    public WordDictionary(Context context, boolean background, Runnable onReady) {
+        this.onReady = onReady;
+        seedBuiltin();
+        if (background) {
+            Thread worker = new Thread(() -> {
+                try {
+                    loadAll(context);
+                } finally {
+                    fireReady();
+                }
+            }, "klava-dictionary");
+            worker.setDaemon(true);
+            worker.start();
+        } else {
+            loadAll(context);
+            fireReady();
+        }
+    }
+
+    public void setOnReady(Runnable ready) {
+        this.onReady = ready;
+        if (loadFinished && ready != null) ready.run();
+    }
+
+    public boolean loadFinished() {
+        return loadFinished;
+    }
+
+    private void seedBuiltin() {
+        ruWords = unique(concat(LexiconRu.WORDS, RU_SLANG));
+        enWords = unique(concat(LexiconEn.WORDS, EN_SLANG));
+        Map<String, Integer> ranksRu = new HashMap<>();
+        Map<String, Integer> ranksEn = new HashMap<>();
+        fillRanks(ruWords, ranksRu);
+        fillRanks(enWords, ranksEn);
+        rankRu = ranksRu;
+        rankEn = ranksEn;
+        Map<Character, Float> boostRu = new HashMap<>();
+        Map<Character, Float> boostEn = new HashMap<>();
+        countLetters(ruWords, boostRu);
+        countLetters(enWords, boostEn);
+        nextBoostRu = boostRu;
+        nextBoostEn = boostEn;
+        Map<String, Map<Character, Float>> idxRu = new HashMap<>();
+        Map<String, Map<Character, Float>> idxEn = new HashMap<>();
+        indexNextLetters(ruWords, idxRu);
+        indexNextLetters(enWords, idxEn);
+        nextIndexRu = idxRu;
+        nextIndexEn = idxEn;
+        maxBoostRu = maxValue(boostRu);
+        maxBoostEn = maxValue(boostEn);
+        Map<String, List<String>> biRu = new HashMap<>();
+        Map<String, List<String>> biEn = new HashMap<>();
+        Map<String, List<String>> tgRu = new HashMap<>();
+        Map<String, List<String>> tgEn = new HashMap<>();
+        indexBigrams(RU_BIGRAMS, biRu);
+        indexBigrams(EN_BIGRAMS, biEn);
+        indexTrigrams(RU_TRIGRAMS, tgRu);
+        indexTrigrams(EN_TRIGRAMS, tgEn);
+        nextRu = biRu;
+        nextEn = biEn;
+        triRu = tgRu;
+        triEn = tgEn;
+        formsRu = FormIndex.missing();
+        formsEn = FormIndex.missing();
+        modelRu = NgramLanguageModel.missing("ru");
+        modelEn = NgramLanguageModel.missing("en");
+    }
+
+    private void loadAll(Context context) {
+        String[] loadedRu = unique(concat(loadWords(context, "lexicon_ru.txt", LexiconRu.WORDS), RU_SLANG));
+        String[] loadedEn = unique(concat(loadWords(context, "lexicon_en.txt", LexiconEn.WORDS), EN_SLANG));
         // Full spelling lists. Do not fall back to the short frequency lexicon:
         // a missing form would then be treated as a typo and rewritten.
-        formsRu = FormIndex.load(context, "forms_ru.txt", 1_200_000,
+        FormIndex loadedFormsRu = FormIndex.load(context, "forms_ru.txt", 1_200_000,
                 "меня", "меняет", "словарем", "словарями", "вообще-то", "какая-то");
-        formsEn = FormIndex.load(context, "forms_en.txt", 300_000, "their", "receive");
-        if (!formsRu.ready) {
+        FormIndex loadedFormsEn = FormIndex.load(context, "forms_en.txt", 300_000, "their", "receive");
+        if (!loadedFormsRu.ready) {
             logError("Russian form list is not loaded; autocorrect will leave typed words unchanged", null);
         }
-        if (!formsEn.ready) {
+        if (!loadedFormsEn.ready) {
             logError("English form list is not loaded; autocorrect will leave typed words unchanged", null);
         }
-        fillRanks(ruWords, rankRu);
-        fillRanks(enWords, rankEn);
-        warm();
-        indexNextLetters(ruWords, nextIndexRu);
-        indexNextLetters(enWords, nextIndexEn);
-        maxBoostRu = maxValue(nextBoostRu);
-        maxBoostEn = maxValue(nextBoostEn);
-        indexBigrams(RU_BIGRAMS, nextRu);
-        indexBigrams(EN_BIGRAMS, nextEn);
-        indexTrigrams(RU_TRIGRAMS, triRu);
-        indexTrigrams(EN_TRIGRAMS, triEn);
-        modelRu = NgramLanguageModel.load(context, "ngram_ru.json", "ru");
-        modelEn = NgramLanguageModel.load(context, "ngram_en.json", "en");
-        if (!modelRu.ready) {
+        Map<String, Integer> ranksRu = new HashMap<>();
+        Map<String, Integer> ranksEn = new HashMap<>();
+        fillRanks(loadedRu, ranksRu);
+        fillRanks(loadedEn, ranksEn);
+        Map<Character, Float> boostRu = new HashMap<>();
+        Map<Character, Float> boostEn = new HashMap<>();
+        countLetters(loadedRu, boostRu);
+        countLetters(loadedEn, boostEn);
+        Map<String, Map<Character, Float>> idxRu = new HashMap<>();
+        Map<String, Map<Character, Float>> idxEn = new HashMap<>();
+        indexNextLetters(loadedRu, idxRu);
+        indexNextLetters(loadedEn, idxEn);
+        Map<String, List<String>> biRu = new HashMap<>();
+        Map<String, List<String>> biEn = new HashMap<>();
+        Map<String, List<String>> tgRu = new HashMap<>();
+        Map<String, List<String>> tgEn = new HashMap<>();
+        indexBigrams(RU_BIGRAMS, biRu);
+        indexBigrams(EN_BIGRAMS, biEn);
+        indexTrigrams(RU_TRIGRAMS, tgRu);
+        indexTrigrams(EN_TRIGRAMS, tgEn);
+        NgramLanguageModel loadedModelRu = NgramLanguageModel.load(context, "ngram_ru.json", "ru");
+        NgramLanguageModel loadedModelEn = NgramLanguageModel.load(context, "ngram_en.json", "en");
+        if (!loadedModelRu.ready) {
             logError("Russian n-gram model did not load; next-word hints use the built-in fallback", null);
         }
-        if (!modelEn.ready) {
+        if (!loadedModelEn.ready) {
             logError("English n-gram model did not load; next-word hints use the built-in fallback", null);
         }
+        ruWords = loadedRu;
+        enWords = loadedEn;
+        rankRu = ranksRu;
+        rankEn = ranksEn;
+        nextBoostRu = boostRu;
+        nextBoostEn = boostEn;
+        nextIndexRu = idxRu;
+        nextIndexEn = idxEn;
+        maxBoostRu = maxValue(boostRu);
+        maxBoostEn = maxValue(boostEn);
+        nextRu = biRu;
+        nextEn = biEn;
+        triRu = tgRu;
+        triEn = tgEn;
+        modelRu = loadedModelRu;
+        modelEn = loadedModelEn;
+        // Publish forms last so formsReady implies the rest of the snapshot is visible.
+        formsRu = loadedFormsRu;
+        formsEn = loadedFormsEn;
+    }
+
+    private void fireReady() {
+        loadFinished = true;
+        Runnable ready = onReady;
+        if (ready != null) ready.run();
     }
 
     public boolean languageModelReady(boolean english) {
-        return english ? modelEn.ready : modelRu.ready;
+        NgramLanguageModel model = english ? modelEn : modelRu;
+        return model != null && model.ready;
     }
 
     public int wordCount(boolean english) {
-        return english ? enWords.length : ruWords.length;
+        String[] words = english ? enWords : ruWords;
+        return words == null ? 0 : words.length;
     }
 
     public boolean formsReady(boolean english) {
-        return english ? formsEn.ready : formsRu.ready;
+        FormIndex forms = english ? formsEn : formsRu;
+        return forms != null && forms.ready;
     }
 
     public int formCount(boolean english) {
-        return english ? formsEn.size : formsRu.size;
+        FormIndex forms = english ? formsEn : formsRu;
+        return forms == null ? 0 : forms.size;
     }
 
     public boolean contains(String word, boolean english) {
@@ -261,7 +382,7 @@ public final class WordDictionary {
 
     private boolean hasForm(String word, boolean english) {
         FormIndex forms = english ? formsEn : formsRu;
-        return forms.ready && forms.containsFolded(word);
+        return forms != null && forms.ready && forms.containsFolded(word);
     }
 
     private static String[] loadWords(Context context, String asset, String[] fallback) {
@@ -390,11 +511,6 @@ public final class WordDictionary {
         if (!list.contains(next)) list.add(next);
     }
 
-    private void warm() {
-        countLetters(ruWords, nextBoostRu);
-        countLetters(enWords, nextBoostEn);
-    }
-
     private static void countLetters(String[] words, Map<Character, Float> into) {
         for (String w : words) {
             for (int i = 0; i < w.length(); i++) {
@@ -415,6 +531,7 @@ public final class WordDictionary {
     public float letterBoost(char ch, boolean english) {
         Map<Character, Float> m = english ? nextBoostEn : nextBoostRu;
         float max = english ? maxBoostEn : maxBoostRu;
+        if (m == null || max <= 0f) return 0f;
         return m.getOrDefault(Character.toLowerCase(ch), 0f) / max;
     }
 
@@ -429,15 +546,17 @@ public final class WordDictionary {
         float total = 0f;
         if (foldedPrefix.length() <= NEXT_INDEX_PREFIX) {
             Map<String, Map<Character, Float>> index = english ? nextIndexEn : nextIndexRu;
-            float[] fromPrefix = sumNext(index.get(foldedPrefix), want, wantFold);
+            float[] fromPrefix = sumNext(index == null ? null : index.get(foldedPrefix), want, wantFold);
             hit += fromPrefix[0];
             total += fromPrefix[1];
         } else {
             String[] words = english ? enWords : ruWords;
-            for (String w : words) {
-                float[] acc = accumulateNext(w, prefix, foldedPrefix, want, wantFold);
-                hit += acc[0];
-                total += acc[1];
+            if (words != null) {
+                for (String w : words) {
+                    float[] acc = accumulateNext(w, prefix, foldedPrefix, want, wantFold);
+                    hit += acc[0];
+                    total += acc[1];
+                }
             }
         }
         for (String w : (english ? userEn : userRu)) {
@@ -529,6 +648,8 @@ public final class WordDictionary {
         String[] words = english ? enWords : ruWords;
         Map<String, Integer> ranks = english ? rankEn : rankRu;
         List<String> context = contextHints(prev2, prev, english);
+        if (words == null) words = new String[0];
+        if (ranks == null) ranks = new HashMap<>();
 
         for (String w : words) {
             if (w.equals(cur) || fold(w).equals(fold(cur))) continue;
@@ -615,12 +736,12 @@ public final class WordDictionary {
         if (prev == null || prev.isEmpty()) return null;
         List<String> merged = new ArrayList<>();
         Map<String, List<String>> m = english ? nextEn : nextRu;
-        List<String> hit = m.get(prev);
-        if (hit == null) hit = m.get(fold(prev));
+        List<String> hit = m == null ? null : m.get(prev);
+        if (hit == null && m != null) hit = m.get(fold(prev));
         // Keep the small conversational table, then add trained continuations.
         appendHints(merged, hit);
         NgramLanguageModel model = english ? modelEn : modelRu;
-        appendHints(merged, model.bigram(prev));
+        if (model != null) appendHints(merged, model.bigram(prev));
         return merged.isEmpty() ? null : merged;
     }
 
@@ -628,11 +749,11 @@ public final class WordDictionary {
         if (prev2 == null || prev2.isEmpty() || prev == null || prev.isEmpty()) return null;
         List<String> merged = new ArrayList<>();
         Map<String, List<String>> m = english ? triEn : triRu;
-        List<String> hit = m.get(prev2 + " " + prev);
-        if (hit == null) hit = m.get(fold(prev2) + " " + fold(prev));
+        List<String> hit = m == null ? null : m.get(prev2 + " " + prev);
+        if (hit == null && m != null) hit = m.get(fold(prev2) + " " + fold(prev));
         appendHints(merged, hit);
         NgramLanguageModel model = english ? modelEn : modelRu;
-        appendHints(merged, model.trigram(prev2, prev));
+        if (model != null) appendHints(merged, model.trigram(prev2, prev));
         return merged.isEmpty() ? null : merged;
     }
 
@@ -685,7 +806,8 @@ public final class WordDictionary {
         }
         // Model counts may raise a fitting candidate. They never replace a known form:
         // exact tokens are kept by suggestDetailed before this score is used for ranking.
-        int uni = (english ? modelEn : modelRu).unigramCount(candidate);
+        NgramLanguageModel model = english ? modelEn : modelRu;
+        int uni = model == null ? 0 : model.unigramCount(candidate);
         if (uni > 0) {
             score += Math.min(2.4f, 0.35f * (float) Math.log1p(uni));
         }

@@ -1,5 +1,7 @@
 apply plugin: 'com.android.application'
 
+def formIndexAssetsDir = layout.buildDirectory.dir("generated/formIndexAssets")
+
 android {
     namespace = "com.applklava.keyboard"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -14,10 +16,13 @@ android {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+            noCompress 'idx'
         }
     }
     sourceSets {
+        main.assets.srcDirs += formIndexAssetsDir
         test.resources.srcDirs += 'src/main/assets'
+        test.resources.srcDirs += formIndexAssetsDir
     }
     buildTypes {
         release {
@@ -43,6 +48,56 @@ dependencies {
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
     implementation project(':capacitor-cordova-android-plugins')
+}
+
+def formIndexToolClasses = layout.buildDirectory.dir("formIndexTool")
+
+tasks.register("compileFormIndexTool", JavaCompile) {
+    source = files(
+            "formindex-tool/BuildFormIndex.java",
+            "src/main/java/com/applklava/keyboard/FormIndexPack.java"
+    )
+    classpath = files()
+    destinationDirectory = formIndexToolClasses
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+tasks.register("generateFormIndex", JavaExec) {
+    dependsOn("compileFormIndexTool")
+    classpath = files(formIndexToolClasses)
+    mainClass = "com.applklava.keyboard.BuildFormIndex"
+    maxHeapSize = "1024m"
+    def ruIn = file("src/main/assets/forms_ru.txt")
+    def enIn = file("src/main/assets/forms_en.txt")
+    def ruOut = layout.buildDirectory.file("generated/formIndexAssets/forms_ru.idx")
+    def enOut = layout.buildDirectory.file("generated/formIndexAssets/forms_en.idx")
+    inputs.files(ruIn, enIn)
+    outputs.files(ruOut, enOut)
+    args ruIn.absolutePath, ruOut.get().asFile.absolutePath, "1200000",
+            "меня", "меняет", "словарем", "словарями", "вообще-то", "какая-то"
+    doFirst {
+        ruOut.get().asFile.parentFile.mkdirs()
+    }
+    doLast {
+        javaexec {
+            classpath = files(formIndexToolClasses)
+            mainClass = "com.applklava.keyboard.BuildFormIndex"
+            maxHeapSize = "1024m"
+            args enIn.absolutePath, enOut.get().asFile.absolutePath, "300000", "their", "receive"
+        }
+    }
+}
+
+tasks.named("preBuild").configure { dependsOn("generateFormIndex") }
+tasks.configureEach { task ->
+    if (task.name == "generateFormIndex" || task.name == "compileFormIndexTool") return
+    if (task.name.startsWith("merge") && task.name.endsWith("Assets")) {
+        task.dependsOn("generateFormIndex")
+    }
+    if (task.name.contains("UnitTest") || task.name.startsWith("process") && task.name.endsWith("JavaRes")) {
+        task.dependsOn("generateFormIndex")
+    }
 }
 
 apply from: 'capacitor.build.gradle'

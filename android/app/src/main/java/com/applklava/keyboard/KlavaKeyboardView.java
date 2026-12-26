@@ -294,7 +294,10 @@ public class KlavaKeyboardView extends View {
 
     private void init(Context context) {
         prefs = context.getSharedPreferences("applklava", Context.MODE_PRIVATE);
-        dict = new WordDictionary(context);
+        dict = new WordDictionary(context, () -> handler.post(() -> {
+            refreshSuggestions();
+            invalidate();
+        }));
         loadPrefs();
 
         Typeface sans = Typeface.create("sans-serif", Typeface.NORMAL);
