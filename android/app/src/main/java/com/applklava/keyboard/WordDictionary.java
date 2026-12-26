@@ -174,6 +174,10 @@ public final class WordDictionary {
     private final float maxBoostEn;
     private final Set<String> userRu = new HashSet<>();
     private final Set<String> userEn = new HashSet<>();
+    /** prefix → next letter → weight, built once so a key tap does not rescan the lexicon. */
+    private final Map<String, Map<Character, Float>> nextIndexRu = new HashMap<>();
+    private final Map<String, Map<Character, Float>> nextIndexEn = new HashMap<>();
+    private static final int NEXT_INDEX_PREFIX = 16;
 
     public WordDictionary() {
         ruWords = unique(concat(LexiconRu.WORDS, RU_SLANG));
@@ -181,6 +185,8 @@ public final class WordDictionary {
         fillRanks(ruWords, rankRu);
         fillRanks(enWords, rankEn);
         warm();
+        indexNextLetters(ruWords, nextIndexRu);
+        indexNextLetters(enWords, nextIndexEn);
         maxBoostRu = maxValue(nextBoostRu);
         maxBoostEn = maxValue(nextBoostEn);
         indexBigrams(RU_BIGRAMS, nextRu);
@@ -305,15 +311,22 @@ public final class WordDictionary {
         if (prefix == null) prefix = "";
         prefix = prefix.toLowerCase(Locale.ROOT);
         String foldedPrefix = fold(prefix);
-        String[] words = english ? enWords : ruWords;
-        float hit = 0f;
-        float total = 0f;
         char want = Character.toLowerCase(candidate);
         char wantFold = foldChar(want);
-        for (String w : words) {
-            float[] acc = accumulateNext(w, prefix, foldedPrefix, want, wantFold);
-            hit += acc[0];
-            total += acc[1];
+        float hit = 0f;
+        float total = 0f;
+        if (foldedPrefix.length() <= NEXT_INDEX_PREFIX) {
+            Map<String, Map<Character, Float>> index = english ? nextIndexEn : nextIndexRu;
+            float[] fromPrefix = sumNext(index.get(foldedPrefix), want, wantFold);
+            hit += fromPrefix[0];
+            total += fromPrefix[1];
+        } else {
+            String[] words = english ? enWords : ruWords;
+            for (String w : words) {
+                float[] acc = accumulateNext(w, prefix, foldedPrefix, want, wantFold);
+                hit += acc[0];
+                total += acc[1];
+            }
         }
         for (String w : (english ? userEn : userRu)) {
             float[] acc = accumulateNext(w, prefix, foldedPrefix, want, wantFold);
@@ -322,6 +335,41 @@ public final class WordDictionary {
         }
         if (total <= 0f) return 0f;
         return hit / total;
+    }
+
+    private static void indexNextLetters(String[] words, Map<String, Map<Character, Float>> into) {
+        for (String w : words) {
+            String folded = fold(w);
+            int limit = Math.min(folded.length() - 1, NEXT_INDEX_PREFIX);
+            for (int len = 0; len <= limit; len++) {
+                addNextWeight(into, folded.substring(0, len), folded.charAt(len), folded.length() - len);
+            }
+        }
+    }
+
+    private static void addNextWeight(Map<String, Map<Character, Float>> into, String prefix,
+                                      char next, int remaining) {
+        Map<Character, Float> row = into.get(prefix);
+        if (row == null) {
+            row = new HashMap<>();
+            into.put(prefix, row);
+        }
+        char key = Character.toLowerCase(next);
+        float wgt = 1f / (1f + Math.max(0, remaining));
+        row.put(key, row.getOrDefault(key, 0f) + wgt);
+    }
+
+    private static float[] sumNext(Map<Character, Float> row, char want, char wantFold) {
+        if (row == null || row.isEmpty()) return new float[]{0f, 0f};
+        float hit = 0f;
+        float total = 0f;
+        for (Map.Entry<Character, Float> e : row.entrySet()) {
+            float wgt = e.getValue();
+            total += wgt;
+            char next = e.getKey();
+            if (next == want || foldChar(next) == wantFold) hit += wgt;
+        }
+        return new float[]{hit, total};
     }
 
     private static float[] accumulateNext(String w, String prefix, String foldedPrefix,
@@ -483,6 +531,7 @@ public final class WordDictionary {
             else return 0f;
             score -= Math.abs(candidate.length() - typed.length()) * 0.4f;
             if (dist == 1 && isNeighborTypo(typed, candidate, english)) score += 2.2f;
+            if (isAdjacentSwap(fold(typed), fold(candidate))) score += 2.6f;
             // Prefer corrections of similar length that keep the first letter.
             if (!typed.isEmpty() && !candidate.isEmpty()
                     && foldChar(typed.charAt(0)) == foldChar(candidate.charAt(0))) {
@@ -526,6 +575,31 @@ public final class WordDictionary {
         if (ranks.containsKey(f)) return f;
         if (isUserWord(f, english)) return f;
         return null;
+    }
+
+    /** True when the only difference is two neighboring letters swapped. */
+    static boolean isAdjacentSwap(String typed, String candidate) {
+        if (typed == null || candidate == null || typed.length() != candidate.length()) return false;
+        int first = -1;
+        for (int i = 0; i < typed.length(); i++) {
+            if (typed.charAt(i) == candidate.charAt(i)) continue;
+            if (first < 0) {
+                first = i;
+                continue;
+            }
+            if (i != first + 1) return false;
+            return typed.charAt(first) == candidate.charAt(i)
+                    && typed.charAt(i) == candidate.charAt(first)
+                    && allEqualAfter(typed, candidate, i + 1);
+        }
+        return false;
+    }
+
+    private static boolean allEqualAfter(String a, String b, int from) {
+        for (int i = from; i < a.length(); i++) {
+            if (a.charAt(i) != b.charAt(i)) return false;
+        }
+        return true;
     }
 
     private boolean isNeighborTypo(String typed, String candidate, boolean english) {
@@ -604,11 +678,16 @@ public final class WordDictionary {
         return Character.toLowerCase(c);
     }
 
-    /** Levenshtein capped at maxDist; returns -1 if over. */
+    /**
+     * Damerau-Levenshtein capped at maxDist. Adjacent swaps cost 1,
+     * so «thier» → «their» and «превет» stays a one-edit correction.
+     * Returns -1 if over the cap.
+     */
     static int editDistance(String a, String b, int maxDist) {
         int n = a.length();
         int m = b.length();
         if (Math.abs(n - m) > maxDist) return -1;
+        int[] prev2 = new int[m + 1];
         int[] prev = new int[m + 1];
         int[] cur = new int[m + 1];
         for (int j = 0; j <= m; j++) prev[j] = j;
@@ -618,11 +697,18 @@ public final class WordDictionary {
             char ca = a.charAt(i - 1);
             for (int j = 1; j <= m; j++) {
                 int cost = ca == b.charAt(j - 1) ? 0 : 1;
-                cur[j] = Math.min(Math.min(cur[j - 1] + 1, prev[j] + 1), prev[j - 1] + cost);
-                if (cur[j] < rowMin) rowMin = cur[j];
+                int best = Math.min(Math.min(cur[j - 1] + 1, prev[j] + 1), prev[j - 1] + cost);
+                if (i > 1 && j > 1
+                        && ca == b.charAt(j - 2)
+                        && a.charAt(i - 2) == b.charAt(j - 1)) {
+                    best = Math.min(best, prev2[j - 2] + 1);
+                }
+                cur[j] = best;
+                if (best < rowMin) rowMin = best;
             }
             if (rowMin > maxDist) return -1;
-            int[] tmp = prev;
+            int[] tmp = prev2;
+            prev2 = prev;
             prev = cur;
             cur = tmp;
         }

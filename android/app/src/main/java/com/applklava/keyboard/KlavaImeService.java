@@ -214,8 +214,9 @@ public class KlavaImeService extends InputMethodService implements KlavaKeyboard
 
     private int selectionEnd(InputConnection ic) {
         ExtractedText et = ic.getExtractedText(new ExtractedTextRequest(), 0);
-        if (et != null) return et.selectionEnd;
-        CharSequence before = ic.getTextBeforeCursor(240, 0);
+        if (et != null) return Math.min(et.selectionStart, et.selectionEnd);
+        // getTextBeforeCursor is capped, so a short read is not the cursor offset in a long field.
+        CharSequence before = ic.getTextBeforeCursor(100000, 0);
         return before == null ? 0 : before.length();
     }
 

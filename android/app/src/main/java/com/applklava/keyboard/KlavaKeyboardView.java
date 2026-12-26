@@ -77,7 +77,7 @@ public class KlavaKeyboardView extends View {
             {"[", "]", "{", "}", "<", ">", "^", "~", "`", "\\"},
             {"€", "£", "¥", "₽", "•", "—", "_", "|", "№", "§"},
             {"123", "©", "®", "™", "✓", "π", "÷", "×", "⌫"},
-            {"ABC", "😊", "␣", ">", "↵"}
+            {"ABC", "😊", "␣", ".", "↵"}
     };
 
     private static final String[][] LAYOUT_EMOJI = {
@@ -1138,6 +1138,26 @@ public class KlavaKeyboardView extends View {
         return complete;
     }
 
+    /**
+     * Space accepts the top correction when the typed token is not a word.
+     * Completions stay on the strip: «приве» + space stays «приве».
+     */
+    private boolean applySpaceCorrection() {
+        if (listener == null || page != 0) return false;
+        String prefix = safe(listener.currentWordPrefix());
+        if (prefix.length() < 3) return false;
+        if (dict.contains(prefix, english) || dict.isUserWord(prefix, english)) return false;
+        for (int i = 0; i < suggestWords.size(); i++) {
+            int kind = i < suggestKinds.size() ? suggestKinds.get(i) : WordDictionary.KIND_COMPLETE;
+            String word = suggestWords.get(i);
+            if (kind != WordDictionary.KIND_CORRECT || word == null) continue;
+            if (word.equalsIgnoreCase(prefix)) continue;
+            commitSuggestion(word, kind);
+            return true;
+        }
+        return false;
+    }
+
     private void commitSuggestion(String word, int kind) {
         if (listener == null || word == null) return;
         String prefix = safe(listener.currentWordPrefix());
@@ -1383,8 +1403,11 @@ public class KlavaKeyboardView extends View {
             return;
         }
         if ("⇧".equals(label)) {
-            if (shift) {
-                caps = !caps;
+            if (caps) {
+                caps = false;
+                shift = false;
+            } else if (shift) {
+                caps = true;
                 shift = false;
             } else {
                 shift = true;
@@ -1394,6 +1417,12 @@ public class KlavaKeyboardView extends View {
         }
 
         String out = mapOutput(label);
+        if (" ".equals(out) && applySpaceCorrection()) {
+            if (shift && !caps) shift = false;
+            refreshSuggestions();
+            invalidate();
+            return;
+        }
         if (listener != null) listener.onKey(out);
 
         if (isLetter(label)) {

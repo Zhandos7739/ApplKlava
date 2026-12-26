@@ -148,6 +148,21 @@ public class WordDictionaryTest {
     }
 
     @Test
+    public void neighborAndSwapTyposPreferTheIntendedWord() {
+        List<String> neighbor = dict.suggestions("привеь", "привеь", false, 3);
+        assertEquals(neighbor.toString(), "привет", neighbor.get(0));
+
+        List<String> dela = dict.suggestions("делп", "как делп", false, 3);
+        assertEquals(dela.toString(), "дела", dela.get(0));
+
+        List<String> swap = dict.suggestions("thier", "thier", true, 3);
+        assertEquals(swap.toString(), "their", swap.get(0));
+
+        List<String> receive = dict.suggestions("recieve", "", true, 3);
+        assertTrue(receive.toString(), receive.contains("receive"));
+    }
+
+    @Test
     public void letterBoostStaysNormalized() {
         float ruO = dict.letterBoost('о', false);
         float enE = dict.letterBoost('e', true);
