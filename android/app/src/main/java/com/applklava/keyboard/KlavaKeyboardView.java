@@ -211,8 +211,13 @@ public class KlavaKeyboardView extends View {
     private float keyboardH;
     private int navInsetPx;
 
-    /** While holding «Обыч.» — zone radius stays fixed (no speed expansion / soft swap). */
+    /** «Фикс.» keeps the zone radius constant. Letter and word correction stay on. */
     private boolean zoneFrozen;
+    /** Letter already inserted on press, so a fast next finger does not lose the key. */
+    private boolean committedOnDown;
+    private long pressDownAt;
+    private float pressTravel;
+    private float lastTouchX, lastTouchY;
     private boolean normalBtnTracking;
     private boolean normalBtnDidHold;
 
@@ -281,6 +286,11 @@ public class KlavaKeyboardView extends View {
                 altChoices = LongPressMap.alternates(base, false);
             }
             if (altChoices.length == 0) return;
+            // The letter was inserted on press. Take it back before the alternate popup.
+            if (committedOnDown && listener != null) {
+                listener.onKey("⌫");
+                committedOnDown = false;
+            }
             altFired = true;
             altIndex = 0;
             hapticTap();
@@ -447,6 +457,14 @@ public class KlavaKeyboardView extends View {
 
     private float dp(float v) {
         return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics());
+    }
+
+    /** Center of a laid-out key. Used by typing tests. */
+    float[] keyCenterForTest(String label) {
+        for (Key k : keys) {
+            if (label.equals(k.label)) return new float[]{k.cx, k.cy};
+        }
+        return null;
     }
 
     private int screenHeight() {
@@ -788,20 +806,30 @@ public class KlavaKeyboardView extends View {
         switch (action) {
             case MotionEvent.ACTION_DOWN:
             case MotionEvent.ACTION_POINTER_DOWN: {
-                if (activePointerId != MotionEvent.INVALID_POINTER_ID) return true;
+                // A second finger used to be dropped. Finish the held key, then take the new one.
+                if (activePointerId != MotionEvent.INVALID_POINTER_ID) {
+                    finishHeldPress(lastTouchX, lastTouchY);
+                }
                 int idx = event.getActionIndex();
                 activePointerId = event.getPointerId(idx);
                 downX = event.getX(idx);
                 downY = event.getY(idx);
+                lastTouchX = downX;
+                lastTouchY = downY;
+                pressDownAt = SystemClock.uptimeMillis();
+                pressTravel = 0f;
+                committedOnDown = false;
                 spaceSwiped = false;
                 spaceTracking = false;
                 spaceDragDx = 0f;
-                spaceDownAt = SystemClock.uptimeMillis();
+                spaceDownAt = pressDownAt;
                 backspaceTracking = false;
                 backspaceDidFull = false;
                 systemBtnPressed = false;
                 normalBtnTracking = false;
                 normalBtnDidHold = false;
+                expandPressed = false;
+                aiCardPressed = false;
                 handler.removeCallbacks(backspaceLongPress);
                 handler.removeCallbacks(normalHold);
                 handler.removeCallbacks(altLongPress);
@@ -849,11 +877,17 @@ public class KlavaKeyboardView extends View {
                     backspaceTracking = true;
                     // Hold ~0.4s → wipe ALL text (not one-by-one).
                     handler.postDelayed(backspaceLongPress, 400);
-                } else if (hit != null && canLongPress(hit.label)) {
-                    altTracking = true;
-                    altKey = hit;
-                    altDownX = downX;
-                    handler.postDelayed(altLongPress, 380);
+                } else if (hit != null && !"␣".equals(hit.label)
+                        && downY >= suggestH + panelH) {
+                    // Insert on press so fast typing is not waiting for the finger to lift.
+                    commitAt(downX, downY);
+                    committedOnDown = true;
+                    if (chosenKey != null && canLongPress(chosenKey.label)) {
+                        altTracking = true;
+                        altKey = chosenKey;
+                        altDownX = downX;
+                        handler.postDelayed(altLongPress, 380);
+                    }
                 }
                 if (hit != null) hapticTap();
                 invalidate();
@@ -864,6 +898,9 @@ public class KlavaKeyboardView extends View {
                 if (idx < 0) return true;
                 float x = event.getX(idx);
                 float y = event.getY(idx);
+                lastTouchX = x;
+                lastTouchY = y;
+                pressTravel = Math.max(pressTravel, (float) Math.hypot(x - downX, y - downY));
 
                 if (spaceTracking) {
                     spaceDragDx = x - downX;
@@ -920,19 +957,24 @@ public class KlavaKeyboardView extends View {
             }
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_POINTER_UP: {
+                int lifted = event.getPointerId(event.getActionIndex());
+                // An older finger lifting after rollover must not type the newer key again.
+                if (lifted != activePointerId) return true;
                 int idx = event.findPointerIndex(activePointerId);
                 if (idx < 0) {
-                    if (event.getPointerId(event.getActionIndex()) == activePointerId) {
-                        activePointerId = MotionEvent.INVALID_POINTER_ID;
-                        pressedKey = null;
-                        handler.removeCallbacks(backspaceLongPress);
-                        backspaceTracking = false;
-                        invalidate();
-                    }
+                    activePointerId = MotionEvent.INVALID_POINTER_ID;
+                    pressedKey = null;
+                    handler.removeCallbacks(backspaceLongPress);
+                    backspaceTracking = false;
+                    committedOnDown = false;
+                    invalidate();
                     return true;
                 }
                 float x = event.getX(idx);
                 float y = event.getY(idx);
+                lastTouchX = x;
+                lastTouchY = y;
+                pressTravel = Math.max(pressTravel, (float) Math.hypot(x - downX, y - downY));
                 activePointerId = MotionEvent.INVALID_POINTER_ID;
                 pressedKey = null;
                 handler.removeCallbacks(backspaceLongPress);
@@ -1036,6 +1078,11 @@ public class KlavaKeyboardView extends View {
                     return true;
                 }
 
+                if (committedOnDown) {
+                    committedOnDown = false;
+                    invalidate();
+                    return true;
+                }
                 if (y < suggestH + panelH || downY < suggestH + panelH) {
                     invalidate();
                     return true;
@@ -1051,6 +1098,7 @@ public class KlavaKeyboardView extends View {
                 spaceDragDx = 0f;
                 backspaceTracking = false;
                 backspaceDidFull = false;
+                committedOnDown = false;
                 systemBtnPressed = false;
                 expandPressed = false;
                 aiCardPressed = false;
@@ -1478,11 +1526,11 @@ public class KlavaKeyboardView extends View {
 
     private void commitAt(float x, float y) {
         long now = SystemClock.uptimeMillis();
-        float speed = 0f;
         boolean firstTap = !hasLast;
-        if (hasLast) {
-            float dt = Math.max(1f, now - lastT);
-            speed = (float) Math.hypot(x - lastX, y - lastY) / dt;
+        float speed = 0f;
+        if (pressDownAt > 0L) {
+            float dt = Math.max(1f, now - pressDownAt);
+            speed = pressTravel / dt;
         }
         lastX = x;
         lastY = y;
@@ -1540,13 +1588,75 @@ public class KlavaKeyboardView extends View {
             return;
         }
         if (listener != null) listener.onKey(out);
+        else refreshSuggestions();
 
         if (isLetter(label)) {
             calibrate(chose, x, y);
             if (shift && !caps) shift = false;
         }
-        refreshSuggestions();
+        // onKey already refreshes the strip. A second pass only slows fast typing.
         invalidate();
+    }
+
+    /**
+     * The previous finger is still down and a new one arrived.
+     * Type the held key now so the new press is not dropped.
+     */
+    private void finishHeldPress(float x, float y) {
+        handler.removeCallbacks(backspaceLongPress);
+        handler.removeCallbacks(normalHold);
+        handler.removeCallbacks(altLongPress);
+
+        if (altFired && altChoices != null && altChoices.length > 0) {
+            String out = altChoices[Math.max(0, Math.min(altIndex, altChoices.length - 1))];
+            altFired = false;
+            altTracking = false;
+            altChoices = null;
+            if (listener != null) listener.onKey(out);
+            if (shift && !caps) shift = false;
+            refreshSuggestions();
+        } else if (spaceTracking) {
+            float dx = x - downX;
+            long dt = Math.max(1L, SystemClock.uptimeMillis() - spaceDownAt);
+            float speed = Math.abs(dx) / dt;
+            boolean swipe = spaceSwiped || Math.abs(dx) > dp(36)
+                    || (Math.abs(dx) > dp(18) && speed > 0.45f);
+            spaceTracking = false;
+            spaceSwiped = false;
+            if (swipe) {
+                startLanguageSwitch(dx < 0 ? -1f : 1f);
+            } else {
+                spaceDragDx = 0f;
+                commitAt(downX, downY);
+            }
+        } else if (backspaceTracking) {
+            boolean full = backspaceDidFull;
+            backspaceTracking = false;
+            backspaceDidFull = false;
+            if (!full) commitAt(downX, downY);
+        } else if (!committedOnDown && pressedKey != null
+                && !systemBtnPressed && !normalBtnTracking
+                && !expandPressed && !aiCardPressed
+                && downY >= suggestH + panelH) {
+            commitAt(x, y);
+        }
+
+        committedOnDown = false;
+        pressedKey = null;
+        activePointerId = MotionEvent.INVALID_POINTER_ID;
+        spaceTracking = false;
+        spaceSwiped = false;
+        backspaceTracking = false;
+        backspaceDidFull = false;
+        systemBtnPressed = false;
+        normalBtnTracking = false;
+        normalBtnDidHold = false;
+        expandPressed = false;
+        aiCardPressed = false;
+        altTracking = false;
+        altFired = false;
+        altKey = null;
+        altChoices = null;
     }
 
     private String mapOutput(String label) {
@@ -1582,14 +1692,16 @@ public class KlavaKeyboardView extends View {
     }
 
     private Pick smartPick(float x, float y, float speed, Key hard, boolean firstTap) {
+        // Fast taps travel far between keys. That is not a sloppy finger, so it must not
+        // inflate the zone. Speed comes from movement during this press only.
+        // «Фикс.» keeps the radius at the saved zone width and does not grow it.
         float speedBoost = zoneFrozen ? 1f : (1f + Math.min(2.5f, speed * 18f) * speedForgive);
-        // First tap / frozen «Обыч.» → keep radius tight so letter doesn't jump to a neighbor.
-        float zoneMul = zoneFrozen ? 1f : (zoneWidth * speedBoost);
-        if (firstTap && !zoneFrozen) {
+        float zoneMul = zoneWidth * speedBoost;
+        if (firstTap) {
             zoneMul = Math.min(zoneMul, 1.05f);
         }
-        float cx = x - (firstTap || zoneFrozen ? 0f : biasX);
-        float cy = y - (firstTap || zoneFrozen ? 0f : biasY);
+        float cx = x - (firstTap ? 0f : biasX);
+        float cy = y - (firstTap ? 0f : biasY);
 
         if (hard != null && ("⌫".equals(hard.label) || "↵".equals(hard.label)
                 || "␣".equals(hard.label) || "⇧".equals(hard.label)
@@ -1616,7 +1728,8 @@ public class KlavaKeyboardView extends View {
             float insetY = hard.halfH * 0.22f;
             boolean deepInside = x >= hard.bounds.left + insetX && x <= hard.bounds.right - insetX
                     && y >= hard.bounds.top + insetY && y <= hard.bounds.bottom - insetY;
-            if (zoneFrozen || firstTap || deepInside) {
+            // Center of the key stays geometric. An edge tap can still be corrected.
+            if (firstTap || deepInside) {
                 Pick p = new Pick();
                 p.chose = hard;
                 p.zoneMul = zoneMul;
@@ -1626,6 +1739,7 @@ public class KlavaKeyboardView extends View {
 
         String prefix = listener != null ? safe(listener.currentWordPrefix()) : "";
         Map<String, Float> freq = english ? FREQ_EN : FREQ_RU;
+        Map<Character, Float> nextBoosts = dict != null ? dict.nextLetterBoostMap(prefix, english) : null;
 
         Key best = null;
         float bestScore = -Float.MAX_VALUE;
@@ -1642,12 +1756,20 @@ public class KlavaKeyboardView extends View {
 
             float base = freq.containsKey(k.label) ? freq.get(k.label) : 0.05f;
             // Tone down frequency bias so rare letters aren't stolen on near-misses.
-            float freqPow = zoneFrozen ? 0f : (firstTap ? freqWeight * 0.25f : freqWeight);
+            float freqPow = firstTap ? freqWeight * 0.25f : freqWeight;
             float slangBoost = 0f;
-            if (!zoneFrozen && k.label.length() == 1 && dict != null) {
-                char ch = k.label.charAt(0);
-                slangBoost = 0.15f * dict.letterBoost(ch, english)
-                        + 0.55f * dict.nextLetterBoost(prefix, ch, english);
+            if (k.label.length() == 1 && dict != null) {
+                char ch = Character.toLowerCase(k.label.charAt(0));
+                float next = 0f;
+                if (nextBoosts != null) {
+                    Float direct = nextBoosts.get(ch);
+                    if (direct != null) next = direct;
+                    else {
+                        Float folded = nextBoosts.get(WordDictionary.foldChar(ch));
+                        if (folded != null) next = folded;
+                    }
+                }
+                slangBoost = 0.15f * dict.letterBoost(ch, english) + 0.55f * next;
             }
             float score = (float) ((Math.pow(base, Math.max(0.01f, freqPow)) + slangBoost) / (nd2 + 0.08f));
             if (hard != null && k == hard) hardScore = score;
