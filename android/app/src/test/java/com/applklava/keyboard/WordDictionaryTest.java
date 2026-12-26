@@ -206,6 +206,37 @@ public class WordDictionaryTest {
     }
 
     @Test
+    public void typedCapitalizationIsKeptOnTheSuggestionChip() {
+        List<WordDictionary.Suggestion> ru = dict.suggestDetailed("Мороз", "Мороз", false, 3);
+        assertFalse(ru.isEmpty());
+        assertEquals("Мороз", ru.get(0).word);
+        assertEquals(WordDictionary.KIND_TYPED, ru.get(0).kind);
+        assertFalse(spaceWouldReplace("Мороз", false));
+
+        List<WordDictionary.Suggestion> en = dict.suggestDetailed("Their", "Their", true, 3);
+        assertFalse(en.isEmpty());
+        assertEquals("Their", en.get(0).word);
+        assertEquals(WordDictionary.KIND_TYPED, en.get(0).kind);
+    }
+
+    @Test
+    public void attestedPushkinFormsStayUnchanged() {
+        String[] forms = {
+                "пробужденье", "Преданья", "Отверзлись", "мудрыя", "водвинул", "виждь",
+                "тленья", "Веленью", "приемли", "содроганье", "прозябанье", "заростет",
+                "Тунгуз", "оспоривай", "томленьях"
+        };
+        for (String form : forms) {
+            assertTrue(form, dict.contains(form, false));
+            List<WordDictionary.Suggestion> got = dict.suggestDetailed(form, form, false, 3);
+            assertFalse(form + " " + got, got.isEmpty());
+            assertEquals(form, got.get(0).word);
+            assertEquals(form, WordDictionary.KIND_TYPED, got.get(0).kind);
+            assertFalse(form + " would be replaced on space", spaceWouldReplace(form, false));
+        }
+    }
+
+    @Test
     public void letterBoostStaysNormalized() {
         float ruO = dict.letterBoost('о', false);
         float enE = dict.letterBoost('e', true);

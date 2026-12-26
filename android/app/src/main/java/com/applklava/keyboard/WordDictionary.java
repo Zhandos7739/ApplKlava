@@ -499,7 +499,8 @@ public final class WordDictionary {
         List<Suggestion> out = new ArrayList<>();
         if (limit <= 0) return out;
 
-        String cur = prefix == null ? "" : prefix.toLowerCase(Locale.ROOT);
+        String typedRaw = prefix == null ? "" : prefix;
+        String cur = typedRaw.toLowerCase(Locale.ROOT);
         String prev = previousWord(sentenceBefore);
         String prev2 = previousWordBefore(sentenceBefore, prev, cur);
 
@@ -527,7 +528,8 @@ public final class WordDictionary {
         scored.sort((a, b) -> Float.compare(b.score, a.score));
 
         if (exact) {
-            out.add(new Suggestion(cur, KIND_TYPED));
+            // Keep the letters the user actually typed, including capitals and ё.
+            out.add(new Suggestion(typedRaw.isEmpty() ? cur : typedRaw, KIND_TYPED));
         }
 
         Set<String> seen = new HashSet<>();
@@ -535,7 +537,7 @@ public final class WordDictionary {
         for (Scored sc : scored) {
             if (out.size() >= limit) break;
             if (!seen.add(sc.word)) continue;
-            out.add(new Suggestion(sc.word, sc.kind));
+            out.add(new Suggestion(matchCase(typedRaw, sc.word), sc.kind));
         }
 
         // Exact finished word: keep it, then offer the next word for this sentence.
@@ -767,6 +769,34 @@ public final class WordDictionary {
 
     static boolean isWordChar(char c) {
         return Character.isLetter(c) || c == '\'' || c == '-' || c == 'ё' || c == 'Ё';
+    }
+
+    /** Copy typed capitalization onto a suggestion so «Мороз» is not rewritten as «мороз». */
+    static String matchCase(String typed, String suggestion) {
+        if (suggestion == null || suggestion.isEmpty()) return suggestion;
+        if (typed == null || typed.isEmpty()) return suggestion;
+        boolean typedUpper = true;
+        boolean hasLetter = false;
+        for (int i = 0; i < typed.length(); i++) {
+            char c = typed.charAt(i);
+            if (!Character.isLetter(c) && c != 'ё' && c != 'Ё') continue;
+            hasLetter = true;
+            if (!Character.isUpperCase(c) && c != 'Ё') {
+                typedUpper = false;
+                break;
+            }
+        }
+        if (hasLetter && typedUpper && typed.length() > 1) {
+            return suggestion.toUpperCase(Locale.ROOT);
+        }
+        char first = typed.charAt(0);
+        if (Character.isUpperCase(first) || first == 'Ё') {
+            char head = suggestion.charAt(0);
+            char raised = head == 'ё' ? 'Ё' : Character.toUpperCase(head);
+            if (raised == head) return suggestion;
+            return raised + suggestion.substring(1);
+        }
+        return suggestion;
     }
 
     static String fold(String s) {

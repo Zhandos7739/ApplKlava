@@ -7,6 +7,10 @@ Hyphenated tokens that the spelling list omitted, such as «вообще-то» 
 «какая-то», were added only when they appear at least 3 times in the MIT
 FrequencyWords Russian list (see FREQUENCY_WORDS_LICENSE.txt), so those
 attested forms are not rewritten.
+A few genuine spellings that the source list omitted were added after they
+appeared in public-domain Pushkin texts and were missing from the form list:
+виждь, веленью, водвинул, заростет, мудрыя, оспоривай, отверзлись, преданья,
+приемли, пробужденье, прозябанье, содроганье, тленья, томленьях, тунгуз.
 No public-domain Russian morphology list was available; this source is MIT.
 
 MIT License
