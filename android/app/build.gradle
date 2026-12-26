@@ -16,6 +16,9 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    sourceSets {
+        test.resources.srcDirs += 'src/main/assets'
+    }
     buildTypes {
         release {
             minifyEnabled false

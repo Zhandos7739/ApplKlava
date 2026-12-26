@@ -1,6 +1,14 @@
 package com.applklava.keyboard;
 
+import android.content.Context;
+import android.content.res.AssetManager;
+
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -174,14 +182,27 @@ public final class WordDictionary {
     private final float maxBoostEn;
     private final Set<String> userRu = new HashSet<>();
     private final Set<String> userEn = new HashSet<>();
+    /** Sorted real word forms. A form in this set is never rewritten into another form. */
+    private final String[] formsRu;
+    private final String[] formsEn;
+    private final String[] foldedFormsRu;
+    private final String[] foldedFormsEn;
     /** prefix → next letter → weight, built once so a key tap does not rescan the lexicon. */
     private final Map<String, Map<Character, Float>> nextIndexRu = new HashMap<>();
     private final Map<String, Map<Character, Float>> nextIndexEn = new HashMap<>();
     private static final int NEXT_INDEX_PREFIX = 16;
 
     public WordDictionary() {
-        ruWords = unique(concat(LexiconRu.WORDS, RU_SLANG));
-        enWords = unique(concat(LexiconEn.WORDS, EN_SLANG));
+        this(null);
+    }
+
+    public WordDictionary(Context context) {
+        ruWords = unique(concat(loadWords(context, "lexicon_ru.txt", LexiconRu.WORDS), RU_SLANG));
+        enWords = unique(concat(loadWords(context, "lexicon_en.txt", LexiconEn.WORDS), EN_SLANG));
+        formsRu = loadForms(context, "forms_ru.txt", ruWords);
+        formsEn = loadForms(context, "forms_en.txt", enWords);
+        foldedFormsRu = foldedCopy(formsRu);
+        foldedFormsEn = foldedCopy(formsEn);
         fillRanks(ruWords, rankRu);
         fillRanks(enWords, rankEn);
         warm();
@@ -204,7 +225,60 @@ public final class WordDictionary {
         String s = fold(word.toLowerCase(Locale.ROOT).trim());
         Map<String, Integer> ranks = english ? rankEn : rankRu;
         if (ranks.containsKey(word.toLowerCase(Locale.ROOT).trim())) return true;
+        if (hasForm(word.toLowerCase(Locale.ROOT).trim(), english)) return true;
         return ranks.containsKey(s) || findExact(word, english) != null;
+    }
+
+    private boolean hasForm(String word, boolean english) {
+        String[] forms = english ? formsEn : formsRu;
+        if (Arrays.binarySearch(forms, word) >= 0) return true;
+        String folded = fold(word);
+        String[] foldedForms = english ? foldedFormsEn : foldedFormsRu;
+        return Arrays.binarySearch(foldedForms, folded) >= 0;
+    }
+
+    private static String[] loadWords(Context context, String asset, String[] fallback) {
+        List<String> lines = readLines(context, asset);
+        if (lines.isEmpty()) return fallback;
+        return lines.toArray(new String[0]);
+    }
+
+    private static String[] loadForms(Context context, String asset, String[] fallback) {
+        List<String> lines = readLines(context, asset);
+        String[] forms = lines.isEmpty() ? fallback.clone() : lines.toArray(new String[0]);
+        Arrays.sort(forms);
+        return forms;
+    }
+
+    private static String[] foldedCopy(String[] forms) {
+        String[] folded = new String[forms.length];
+        for (int i = 0; i < forms.length; i++) folded[i] = fold(forms[i]);
+        Arrays.sort(folded);
+        return folded;
+    }
+
+    private static List<String> readLines(Context context, String asset) {
+        List<String> out = new ArrayList<>();
+        InputStream in = null;
+        try {
+            if (context != null) {
+                AssetManager assets = context.getAssets();
+                in = assets.open(asset);
+            } else {
+                in = WordDictionary.class.getResourceAsStream("/" + asset);
+            }
+            if (in == null) return out;
+            BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8));
+            String line;
+            while ((line = reader.readLine()) != null) {
+                String w = line.trim().toLowerCase(Locale.ROOT);
+                if (!w.isEmpty()) out.add(w);
+            }
+            reader.close();
+        } catch (Exception ignored) {
+            return out;
+        }
+        return out;
     }
 
     /** Replace the in-memory custom dictionary used by suggestions. */
@@ -522,11 +596,13 @@ public final class WordDictionary {
         float freq = 8f / (1f + rank / 80f);
 
         if (prefixHit) {
-            score = 18f + freq + 2f / (1f + candidate.length() - typed.length());
+            // Frequent completions stay ahead. A rare longer word must not beat
+            // a one-letter correction of a common word («thier» → «their», not «thierry»).
+            score = 8f + freq + 2f / (1f + candidate.length() - typed.length());
         } else if (!exactTyped && typed.length() >= 2) {
             int dist = editDistance(fold(typed), fold(candidate), 2);
             if (dist < 0) return 0f;
-            if (dist == 1) score = 11f + freq * 0.55f;
+            if (dist == 1) score = 14f + freq * 0.7f;
             else if (dist == 2 && typed.length() >= 4) score = 6.2f + freq * 0.35f;
             else return 0f;
             score -= Math.abs(candidate.length() - typed.length()) * 0.4f;
@@ -569,6 +645,7 @@ public final class WordDictionary {
 
     private String findExact(String cur, boolean english) {
         if (isUserWord(cur, english)) return cur;
+        if (hasForm(cur, english)) return cur;
         Map<String, Integer> ranks = english ? rankEn : rankRu;
         if (ranks.containsKey(cur)) return cur;
         String f = fold(cur);

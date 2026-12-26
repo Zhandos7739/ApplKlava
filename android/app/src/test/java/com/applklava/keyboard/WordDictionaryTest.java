@@ -20,8 +20,8 @@ public class WordDictionaryTest {
 
     @Test
     public void lexiconsAreSubstantiallyLarger() {
-        assertTrue("RU lexicon too small: " + dict.wordCount(false), dict.wordCount(false) >= 2500);
-        assertTrue("EN lexicon too small: " + dict.wordCount(true), dict.wordCount(true) >= 2000);
+        assertTrue("RU lexicon too small: " + dict.wordCount(false), dict.wordCount(false) >= 30000);
+        assertTrue("EN lexicon too small: " + dict.wordCount(true), dict.wordCount(true) >= 20000);
         assertTrue(dict.contains("спасибо", false));
         assertTrue(dict.contains("пожалуйста", false));
         assertTrue(dict.contains("привет", false));
@@ -145,6 +145,22 @@ public class WordDictionaryTest {
         assertFalse(dict.contains("апплклава", false));
         List<String> gone = dict.suggestions("аппл", "", false, 3);
         assertFalse(gone.toString(), gone.contains("апплклава"));
+    }
+
+    @Test
+    public void realWordFormsAreNotRewritten() {
+        String[] forms = {"делам", "делах", "книгой", "напишу", "хорошему", "привета", "привету"};
+        for (String form : forms) {
+            assertTrue(form, dict.contains(form, false));
+            List<WordDictionary.Suggestion> got = dict.suggestDetailed(form, form, false, 3);
+            assertFalse(form + " " + got, got.isEmpty());
+            assertEquals(form, got.get(0).word);
+            assertEquals(form, WordDictionary.KIND_TYPED, got.get(0).kind);
+            for (int i = 1; i < got.size(); i++) {
+                assertTrue(form + " rewritten as " + got.get(i).word,
+                        got.get(i).kind != WordDictionary.KIND_CORRECT);
+            }
+        }
     }
 
     @Test

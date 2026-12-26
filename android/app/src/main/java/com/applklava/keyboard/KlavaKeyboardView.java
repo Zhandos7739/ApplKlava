@@ -116,7 +116,7 @@ public class KlavaKeyboardView extends View {
     private final List<RectF> suggestHit = new ArrayList<>();
     private final List<String> suggestWords = new ArrayList<>();
     private final List<Integer> suggestKinds = new ArrayList<>();
-    private final WordDictionary dict = new WordDictionary();
+    private WordDictionary dict;
     private final RectF systemBtn = new RectF();
     private boolean systemBtnPressed;
     /** SwiftKey-style chevron on the right edge of the suggestion row. */
@@ -294,6 +294,7 @@ public class KlavaKeyboardView extends View {
 
     private void init(Context context) {
         prefs = context.getSharedPreferences("applklava", Context.MODE_PRIVATE);
+        dict = new WordDictionary(context);
         loadPrefs();
 
         Typeface sans = Typeface.create("sans-serif", Typeface.NORMAL);
