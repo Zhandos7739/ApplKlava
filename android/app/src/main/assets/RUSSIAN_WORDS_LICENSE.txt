@@ -1,3 +1,14 @@
+Russian word forms in forms_ru.txt come from danakt/russian-words
+(https://github.com/danakt/russian-words, russian.txt).
+
+The list was modified for this keyboard: converted from windows-1251 to UTF-8,
+lowercased, entries that are not letters or a hyphen removed, and sorted.
+Hyphenated tokens that the spelling list omitted, such as «вообще-то» and
+«какая-то», were added only when they appear at least 3 times in the MIT
+FrequencyWords Russian list (see FREQUENCY_WORDS_LICENSE.txt), so those
+attested forms are not rewritten.
+No public-domain Russian morphology list was available; this source is MIT.
+
 MIT License
 
 Copyright (c) 2020 Danakt Frost

@@ -15035,6 +15035,8 @@ antidiphtheric
 antidiphtherin
 antidiphtheritic
 antidisciplinarian
+antidisestablishmentarian
+antidisestablishmentarianism
 antidiuretic
 antidivine
 antidivorce
@@ -75248,6 +75250,7 @@ cyclotomic
 cyclotomies
 cyclotomy
 cyclotosaurus
+cyclotrimethylenetrinitramine
 cyclotron
 cyclotrons
 cyclovertebral
@@ -80453,6 +80456,7 @@ demetallize
 demeter
 demethylate
 demethylation
+demethylchlortetracycline
 demetrian
 demetricize
 demi
@@ -84766,6 +84770,7 @@ dichloride
 dichloroacetic
 dichlorobenzene
 dichlorodifluoromethane
+dichlorodiphenyltrichloroethane
 dichlorohydrin
 dichloromethane
 dichlorvos
@@ -96888,6 +96893,8 @@ electroencephalogram
 electroencephalograms
 electroencephalograph
 electroencephalographic
+electroencephalographical
+electroencephalographically
 electroencephalographs
 electroencephalography
 electroendosmose
@@ -143402,6 +143409,8 @@ hydroxyazobenzene
 hydroxybenzene
 hydroxybutyricacid
 hydroxycorticosterone
+hydroxydehydrocorticosterone
+hydroxydesoxycorticosterone
 hydroxyketone
 hydroxyl
 hydroxylactone
@@ -147375,6 +147384,7 @@ immunochemistry
 immunodiffusion
 immunoelectrophoresis
 immunoelectrophoretic
+immunoelectrophoretically
 immunofluorescence
 immunofluorescent
 immunogen
@@ -185247,6 +185257,8 @@ microspacing
 microspecies
 microspectrophotometer
 microspectrophotometric
+microspectrophotometrical
+microspectrophotometrically
 microspectrophotometry
 microspectroscope
 microspectroscopic
@@ -232588,6 +232600,7 @@ philosophicide
 philosophicohistorical
 philosophicojuristic
 philosophicolegal
+philosophicopsychological
 philosophicoreligious
 philosophicotheological
 philosophies
@@ -264436,6 +264449,7 @@ regeneratively
 regenerator
 regenerators
 regeneratory
+regeneratoryregeneratress
 regeneratress
 regeneratrix
 regenesis
@@ -309607,6 +309621,7 @@ superinclusive
 superinclusively
 superinclusiveness
 superincomprehensible
+superincomprehensibleness
 superincomprehensibly
 superincrease
 superincreased
@@ -328582,6 +328597,7 @@ trinitrocresol
 trinitroglycerin
 trinitromethane
 trinitrophenol
+trinitrophenylmethylnitramine
 trinitroresorcin
 trinitrotoluene
 trinitrotoluol

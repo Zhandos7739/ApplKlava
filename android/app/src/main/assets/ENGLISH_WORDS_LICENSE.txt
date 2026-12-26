@@ -1,3 +1,8 @@
+English word forms in forms_en.txt come from dwyl/english-words
+(https://github.com/dwyl/english-words, words_alpha.txt), released under
+the Unlicense / public domain dedication. The underlying Moby word list
+was placed in the public domain by Grady Ward.
+
 This is free and unencumbered software released into the public domain.
 
 Anyone is free to copy, modify, publish, use, compile, sell, or

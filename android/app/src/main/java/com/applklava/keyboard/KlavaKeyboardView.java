@@ -1147,6 +1147,7 @@ public class KlavaKeyboardView extends View {
         if (listener == null || page != 0) return false;
         String prefix = safe(listener.currentWordPrefix());
         if (prefix.length() < 3) return false;
+        if (!dict.formsReady(english)) return false;
         if (dict.contains(prefix, english) || dict.isUserWord(prefix, english)) return false;
         for (int i = 0; i < suggestWords.size(); i++) {
             int kind = i < suggestKinds.size() ? suggestKinds.get(i) : WordDictionary.KIND_COMPLETE;

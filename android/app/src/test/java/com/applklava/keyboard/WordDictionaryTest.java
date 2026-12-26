@@ -149,7 +149,15 @@ public class WordDictionaryTest {
 
     @Test
     public void realWordFormsAreNotRewritten() {
-        String[] forms = {"делам", "делах", "книгой", "напишу", "хорошему", "привета", "привету"};
+        assertTrue(dict.formsReady(false));
+        assertTrue(dict.formsReady(true));
+        assertTrue("RU forms too small: " + dict.formCount(false), dict.formCount(false) >= 1_200_000);
+        String[] forms = {
+                "меня", "меняет", "словарем", "словарём", "словарь", "словарями",
+                "мне", "мной", "словарю", "делаю", "делаешь", "писал", "писала",
+                "делам", "делах", "книгой", "напишу", "хорошему", "привета", "привету",
+                "вообще-то", "наконец-то", "какая-то", "кого-то", "нью-йорке"
+        };
         for (String form : forms) {
             assertTrue(form, dict.contains(form, false));
             List<WordDictionary.Suggestion> got = dict.suggestDetailed(form, form, false, 3);
@@ -160,7 +168,23 @@ public class WordDictionaryTest {
                 assertTrue(form + " rewritten as " + got.get(i).word,
                         got.get(i).kind != WordDictionary.KIND_CORRECT);
             }
+            assertFalse(form + " would be replaced on space", spaceWouldReplace(form, false));
         }
+    }
+
+    /** Same rule as the keyboard space bar: replace only an unknown token. */
+    private boolean spaceWouldReplace(String typed, boolean english) {
+        if (typed.length() < 3) return false;
+        if (!dict.formsReady(english)) return false;
+        if (dict.contains(typed, english) || dict.isUserWord(typed, english)) return false;
+        List<WordDictionary.Suggestion> sug = dict.suggestDetailed(typed, typed, english, 3);
+        for (WordDictionary.Suggestion s : sug) {
+            if (s.kind == WordDictionary.KIND_CORRECT && s.word != null
+                    && !s.word.equalsIgnoreCase(typed)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Test
@@ -176,6 +200,9 @@ public class WordDictionaryTest {
 
         List<String> receive = dict.suggestions("recieve", "", true, 3);
         assertTrue(receive.toString(), receive.contains("receive"));
+
+        assertTrue(spaceWouldReplace("привеь", false));
+        assertTrue(spaceWouldReplace("thier", true));
     }
 
     @Test

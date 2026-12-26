@@ -8,7 +8,6 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -182,11 +181,9 @@ public final class WordDictionary {
     private final float maxBoostEn;
     private final Set<String> userRu = new HashSet<>();
     private final Set<String> userEn = new HashSet<>();
-    /** Sorted real word forms. A form in this set is never rewritten into another form. */
-    private final String[] formsRu;
-    private final String[] formsEn;
-    private final String[] foldedFormsRu;
-    private final String[] foldedFormsEn;
+    /** Folded spelling forms. A hit is never rewritten into another form. */
+    private final FormIndex formsRu;
+    private final FormIndex formsEn;
     /** prefix → next letter → weight, built once so a key tap does not rescan the lexicon. */
     private final Map<String, Map<Character, Float>> nextIndexRu = new HashMap<>();
     private final Map<String, Map<Character, Float>> nextIndexEn = new HashMap<>();
@@ -199,10 +196,17 @@ public final class WordDictionary {
     public WordDictionary(Context context) {
         ruWords = unique(concat(loadWords(context, "lexicon_ru.txt", LexiconRu.WORDS), RU_SLANG));
         enWords = unique(concat(loadWords(context, "lexicon_en.txt", LexiconEn.WORDS), EN_SLANG));
-        formsRu = loadForms(context, "forms_ru.txt", ruWords);
-        formsEn = loadForms(context, "forms_en.txt", enWords);
-        foldedFormsRu = foldedCopy(formsRu);
-        foldedFormsEn = foldedCopy(formsEn);
+        // Full spelling lists. Do not fall back to the short frequency lexicon:
+        // a missing form would then be treated as a typo and rewritten.
+        formsRu = FormIndex.load(context, "forms_ru.txt", 1_200_000,
+                "меня", "меняет", "словарем", "словарями", "вообще-то", "какая-то");
+        formsEn = FormIndex.load(context, "forms_en.txt", 300_000, "their", "receive");
+        if (!formsRu.ready) {
+            logError("Russian form list is not loaded; autocorrect will leave typed words unchanged", null);
+        }
+        if (!formsEn.ready) {
+            logError("English form list is not loaded; autocorrect will leave typed words unchanged", null);
+        }
         fillRanks(ruWords, rankRu);
         fillRanks(enWords, rankEn);
         warm();
@@ -220,8 +224,19 @@ public final class WordDictionary {
         return english ? enWords.length : ruWords.length;
     }
 
+    public boolean formsReady(boolean english) {
+        return english ? formsEn.ready : formsRu.ready;
+    }
+
+    public int formCount(boolean english) {
+        return english ? formsEn.size : formsRu.size;
+    }
+
     public boolean contains(String word, boolean english) {
         if (word == null) return false;
+        // Fail closed: if the spelling list did not load, treat the token as known
+        // so space and suggestions do not rewrite it.
+        if (!formsReady(english)) return true;
         String s = fold(word.toLowerCase(Locale.ROOT).trim());
         Map<String, Integer> ranks = english ? rankEn : rankRu;
         if (ranks.containsKey(word.toLowerCase(Locale.ROOT).trim())) return true;
@@ -230,31 +245,17 @@ public final class WordDictionary {
     }
 
     private boolean hasForm(String word, boolean english) {
-        String[] forms = english ? formsEn : formsRu;
-        if (Arrays.binarySearch(forms, word) >= 0) return true;
-        String folded = fold(word);
-        String[] foldedForms = english ? foldedFormsEn : foldedFormsRu;
-        return Arrays.binarySearch(foldedForms, folded) >= 0;
+        FormIndex forms = english ? formsEn : formsRu;
+        return forms.ready && forms.containsFolded(word);
     }
 
     private static String[] loadWords(Context context, String asset, String[] fallback) {
         List<String> lines = readLines(context, asset);
-        if (lines.isEmpty()) return fallback;
+        if (lines.isEmpty()) {
+            logError("Frequency lexicon " + asset + " did not load; suggestions use the short built-in list", null);
+            return fallback;
+        }
         return lines.toArray(new String[0]);
-    }
-
-    private static String[] loadForms(Context context, String asset, String[] fallback) {
-        List<String> lines = readLines(context, asset);
-        String[] forms = lines.isEmpty() ? fallback.clone() : lines.toArray(new String[0]);
-        Arrays.sort(forms);
-        return forms;
-    }
-
-    private static String[] foldedCopy(String[] forms) {
-        String[] folded = new String[forms.length];
-        for (int i = 0; i < forms.length; i++) folded[i] = fold(forms[i]);
-        Arrays.sort(folded);
-        return folded;
     }
 
     private static List<String> readLines(Context context, String asset) {
@@ -267,7 +268,10 @@ public final class WordDictionary {
             } else {
                 in = WordDictionary.class.getResourceAsStream("/" + asset);
             }
-            if (in == null) return out;
+            if (in == null) {
+                logError("Missing dictionary asset " + asset, null);
+                return out;
+            }
             BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8));
             String line;
             while ((line = reader.readLine()) != null) {
@@ -275,10 +279,29 @@ public final class WordDictionary {
                 if (!w.isEmpty()) out.add(w);
             }
             reader.close();
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            logError("Failed to read dictionary asset " + asset, e);
             return out;
         }
         return out;
+    }
+
+    static void logError(String message, Throwable error) {
+        try {
+            if (error != null) android.util.Log.e("ApplKlavaDict", message, error);
+            else android.util.Log.e("ApplKlavaDict", message);
+        } catch (Throwable ignored) {
+            System.err.println("ApplKlavaDict: " + message);
+            if (error != null) error.printStackTrace();
+        }
+    }
+
+    static void logInfo(String message) {
+        try {
+            android.util.Log.i("ApplKlavaDict", message);
+        } catch (Throwable ignored) {
+            System.err.println("ApplKlavaDict: " + message);
+        }
     }
 
     /** Replace the in-memory custom dictionary used by suggestions. */
@@ -639,6 +662,7 @@ public final class WordDictionary {
 
     private boolean isExactWord(String cur, boolean english) {
         if (cur == null || cur.isEmpty()) return false;
+        if (!formsReady(english)) return true;
         if (findExact(cur, english) != null) return true;
         return false;
     }
