@@ -244,6 +244,9 @@ public class WordDictionaryTest {
         assertTrue(enE > 0f && enE <= 1.01f);
         float next = dict.nextLetterBoost("приве", 'т', false);
         assertTrue(next > 0f && next <= 1.01f);
+        java.util.Map<Character, Float> row = dict.nextLetterBoostMap("приве", false);
+        Float mapped = row.get('т');
+        assertTrue(mapped != null && Math.abs(mapped - next) < 0.02f);
     }
 
     private static int indexOfPrefix(List<String> words, String prefix) {

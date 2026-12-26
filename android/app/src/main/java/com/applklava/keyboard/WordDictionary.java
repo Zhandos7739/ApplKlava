@@ -614,6 +614,64 @@ public final class WordDictionary {
         return m.getOrDefault(Character.toLowerCase(ch), 0f) / max;
     }
 
+    /**
+     * Next-letter boosts for one prefix, computed once per tap.
+     * Keys are lowercase letters; values are 0..1.
+     */
+    public Map<Character, Float> nextLetterBoostMap(String prefix, boolean english) {
+        if (prefix == null) prefix = "";
+        prefix = prefix.toLowerCase(Locale.ROOT);
+        String foldedPrefix = fold(prefix);
+        Map<Character, Float> raw = new HashMap<>();
+        float total = 0f;
+        if (foldedPrefix.length() <= NEXT_INDEX_PREFIX) {
+            Map<String, Map<Character, Float>> index = english ? nextIndexEn : nextIndexRu;
+            Map<Character, Float> row = index == null ? null : index.get(foldedPrefix);
+            if (row != null) {
+                for (Map.Entry<Character, Float> e : row.entrySet()) {
+                    float w = e.getValue();
+                    raw.put(e.getKey(), raw.getOrDefault(e.getKey(), 0f) + w);
+                    total += w;
+                }
+            }
+        } else {
+            String[] words = english ? enWords : ruWords;
+            if (words != null) {
+                for (String w : words) {
+                    total += addNextWeight(raw, w, prefix, foldedPrefix);
+                }
+            }
+        }
+        for (String w : userWordsSnapshot(english)) {
+            total += addNextWeight(raw, w, prefix, foldedPrefix);
+        }
+        Map<Character, Float> folded = new HashMap<>();
+        if (total <= 0f) return folded;
+        for (Map.Entry<Character, Float> e : raw.entrySet()) {
+            char key = foldChar(e.getKey());
+            folded.put(key, folded.getOrDefault(key, 0f) + e.getValue());
+        }
+        Map<Character, Float> out = new HashMap<>();
+        for (Map.Entry<Character, Float> e : folded.entrySet()) {
+            out.put(e.getKey(), e.getValue() / total);
+        }
+        return out;
+    }
+
+    private static float addNextWeight(Map<Character, Float> raw, String word,
+                                       String prefix, String foldedPrefix) {
+        String folded = fold(word);
+        boolean match = word.startsWith(prefix) || folded.startsWith(foldedPrefix);
+        if (!match) return 0f;
+        int plen = prefix.length();
+        if (word.length() <= plen && folded.length() <= plen) return 0f;
+        char next = word.length() > plen ? word.charAt(plen) : folded.charAt(Math.min(plen, folded.length() - 1));
+        float wgt = 1f / (1f + Math.max(0, word.length() - plen));
+        char key = Character.toLowerCase(next);
+        raw.put(key, raw.getOrDefault(key, 0f) + wgt);
+        return wgt;
+    }
+
     /** Next-letter probability given current prefix (0..1-ish, independent of lexicon size). */
     public float nextLetterBoost(String prefix, char candidate, boolean english) {
         if (prefix == null) prefix = "";
