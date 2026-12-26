@@ -27,6 +27,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Compact soft keyboard: Nano dynamic zones, space-swipe language switch (RU/EN),
@@ -116,7 +118,13 @@ public class KlavaKeyboardView extends View {
     private final List<RectF> suggestHit = new ArrayList<>();
     private final List<String> suggestWords = new ArrayList<>();
     private final List<Integer> suggestKinds = new ArrayList<>();
-    private WordDictionary dict;
+    private volatile WordDictionary dict = WordDictionary.unloaded();
+    private static final Object DICT_LOCK = new Object();
+    private static WordDictionary cachedDict;
+    private static boolean dictLoading;
+    private final ExecutorService suggestExec = Executors.newSingleThreadExecutor();
+    private int suggestSeq;
+    private String lastSuggestKey;
     private final RectF systemBtn = new RectF();
     private boolean systemBtnPressed;
     /** SwiftKey-style chevron on the right edge of the suggestion row. */
@@ -294,7 +302,7 @@ public class KlavaKeyboardView extends View {
 
     private void init(Context context) {
         prefs = context.getSharedPreferences("applklava", Context.MODE_PRIVATE);
-        dict = new WordDictionary(context);
+        startDictionaryLoad(context.getApplicationContext());
         loadPrefs();
 
         Typeface sans = Typeface.create("sans-serif", Typeface.NORMAL);
@@ -374,6 +382,54 @@ public class KlavaKeyboardView extends View {
         lightTheme = prefs.getBoolean("lightTheme", false);
         dict.setUserWords(UserLexicon.parse(prefs.getString("userWords", "")));
         applyTheme();
+    }
+
+    private void startDictionaryLoad(Context appContext) {
+        synchronized (DICT_LOCK) {
+            if (cachedDict != null) {
+                dict = cachedDict;
+                return;
+            }
+            if (dictLoading) {
+                handler.post(this::attachCachedDictionary);
+                return;
+            }
+            dictLoading = true;
+        }
+        Thread loader = new Thread(() -> {
+            WordDictionary loaded;
+            try {
+                loaded = new WordDictionary(appContext);
+            } catch (Throwable t) {
+                WordDictionary.logError("Background dictionary load failed", t);
+                loaded = WordDictionary.unloaded();
+            }
+            synchronized (DICT_LOCK) {
+                cachedDict = loaded;
+                dictLoading = false;
+            }
+            handler.post(this::attachCachedDictionary);
+        }, "klava-dict-load");
+        loader.setPriority(Thread.NORM_PRIORITY - 1);
+        loader.start();
+    }
+
+    private void attachCachedDictionary() {
+        WordDictionary ready;
+        synchronized (DICT_LOCK) {
+            ready = cachedDict;
+        }
+        if (ready == null) {
+            handler.postDelayed(this::attachCachedDictionary, 40);
+            return;
+        }
+        dict = ready;
+        if (prefs != null) {
+            dict.setUserWords(UserLexicon.parse(prefs.getString("userWords", "")));
+        }
+        lastSuggestKey = null;
+        refreshSuggestions();
+        invalidate();
     }
 
     private void applyTheme() {
@@ -552,17 +608,41 @@ public class KlavaKeyboardView extends View {
     public void refreshSuggestions() {
         String prefix = listener != null ? safe(listener.currentWordPrefix()) : "";
         String sentence = listener != null ? safe(listener.sentenceBeforeCursor()) : "";
-        suggestWords.clear();
-        suggestKinds.clear();
         int limit = page == 0 ? 3 : 0;
-        if (limit > 0) {
-            for (WordDictionary.Suggestion s : dict.suggestDetailed(prefix, sentence, english, limit)) {
-                suggestWords.add(s.word);
-                suggestKinds.add(s.kind);
-            }
+        String key = prefix + "\u0000" + sentence + "\u0000" + english + "\u0000" + page
+                + "\u0000" + dict.isLoaded() + "\u0000" + dict.formsReady(english);
+        if (key.equals(lastSuggestKey)) return;
+        lastSuggestKey = key;
+        final int seq = ++suggestSeq;
+        if (limit <= 0) {
+            suggestWords.clear();
+            suggestKinds.clear();
+            layoutSuggestionHits();
+            invalidate();
+            return;
         }
-        layoutSuggestionHits();
-        invalidate();
+        final WordDictionary snapshot = dict;
+        final boolean englishNow = english;
+        suggestExec.execute(() -> {
+            List<WordDictionary.Suggestion> found;
+            try {
+                found = snapshot.suggestDetailed(prefix, sentence, englishNow, limit);
+            } catch (Throwable t) {
+                found = java.util.Collections.emptyList();
+            }
+            final List<WordDictionary.Suggestion> result = found;
+            handler.post(() -> {
+                if (seq != suggestSeq) return;
+                suggestWords.clear();
+                suggestKinds.clear();
+                for (WordDictionary.Suggestion s : result) {
+                    suggestWords.add(s.word);
+                    suggestKinds.add(s.kind);
+                }
+                layoutSuggestionHits();
+                invalidate();
+            });
+        });
     }
 
     private static String safe(String s) {
@@ -1149,12 +1229,12 @@ public class KlavaKeyboardView extends View {
         if (prefix.length() < 3) return false;
         if (!dict.formsReady(english)) return false;
         if (dict.contains(prefix, english) || dict.isUserWord(prefix, english)) return false;
-        for (int i = 0; i < suggestWords.size(); i++) {
-            int kind = i < suggestKinds.size() ? suggestKinds.get(i) : WordDictionary.KIND_COMPLETE;
-            String word = suggestWords.get(i);
-            if (kind != WordDictionary.KIND_CORRECT || word == null) continue;
-            if (word.equalsIgnoreCase(prefix)) continue;
-            commitSuggestion(word, kind);
+        String sentence = listener != null ? safe(listener.sentenceBeforeCursor()) : prefix;
+        List<WordDictionary.Suggestion> sug = dict.suggestDetailed(prefix, sentence, english, 3);
+        for (WordDictionary.Suggestion s : sug) {
+            if (s.kind != WordDictionary.KIND_CORRECT || s.word == null) continue;
+            if (s.word.equalsIgnoreCase(prefix)) continue;
+            commitSuggestion(s.word, s.kind);
             return true;
         }
         return false;

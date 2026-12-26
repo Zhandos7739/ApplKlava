@@ -30,6 +30,44 @@ final class FormIndex {
     }
 
     static FormIndex load(Context context, String asset, int minSize, String... sentinels) {
+        String packedName = packedAssetName(asset);
+        FormIndex packed = loadPacked(context, packedName, minSize, sentinels);
+        if (packed.ready) return packed;
+        return loadText(context, asset, minSize, sentinels);
+    }
+
+    private static String packedAssetName(String asset) {
+        if (asset != null && asset.endsWith(".txt")) {
+            return asset.substring(0, asset.length() - 4) + ".idx";
+        }
+        return asset + ".idx";
+    }
+
+    private static FormIndex loadPacked(Context context, String asset, int minSize, String... sentinels) {
+        InputStream in = null;
+        try {
+            in = open(context, asset);
+            if (in == null) return missing();
+            byte[] raw = readAll(in);
+            FormIndex index = fromPacked(raw);
+            if (!index.ready || index.size < minSize) {
+                WordDictionary.logError("Packed word-form asset " + asset + " is too small: " + index.size, null);
+                return missing();
+            }
+            if (!hasSentinels(index, asset, sentinels)) return missing();
+            WordDictionary.logInfo("Loaded " + index.size + " packed word forms from " + asset);
+            return index;
+        } catch (Exception e) {
+            WordDictionary.logError("Failed to load packed word-form asset " + asset, e);
+            return missing();
+        } finally {
+            if (in != null) {
+                try { in.close(); } catch (Exception ignored) {}
+            }
+        }
+    }
+
+    private static FormIndex loadText(Context context, String asset, int minSize, String... sentinels) {
         InputStream in = null;
         try {
             in = open(context, asset);
@@ -43,14 +81,7 @@ final class FormIndex {
                 WordDictionary.logError("Word-form asset " + asset + " is too small: " + index.size, null);
                 return missing();
             }
-            if (sentinels != null) {
-                for (String sentinel : sentinels) {
-                    if (!index.containsFolded(sentinel)) {
-                        WordDictionary.logError("Word-form asset " + asset + " is missing " + sentinel, null);
-                        return missing();
-                    }
-                }
-            }
+            if (!hasSentinels(index, asset, sentinels)) return missing();
             WordDictionary.logInfo("Loaded " + index.size + " word forms from " + asset);
             return new FormIndex(index.data, index.offsets, index.size, true);
         } catch (Exception e) {
@@ -61,6 +92,48 @@ final class FormIndex {
                 try { in.close(); } catch (Exception ignored) {}
             }
         }
+    }
+
+    private static boolean hasSentinels(FormIndex index, String asset, String... sentinels) {
+        if (sentinels == null) return true;
+        for (String sentinel : sentinels) {
+            if (!index.containsFolded(sentinel)) {
+                WordDictionary.logError("Word-form asset " + asset + " is missing " + sentinel, null);
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** KLFI v1: magic, version, count, dataLen, offsets[count+1], packed UTF-8 forms. */
+    static FormIndex fromPacked(byte[] raw) {
+        if (raw == null || raw.length < 16) return missing();
+        if (raw[0] != 'K' || raw[1] != 'L' || raw[2] != 'F' || raw[3] != 'I') return missing();
+        int version = readInt(raw, 4);
+        int count = readInt(raw, 8);
+        int dataLen = readInt(raw, 12);
+        if (version != 1 || count <= 0 || dataLen < 0) return missing();
+        int tableBytes = (count + 1) * 4;
+        if (raw.length != 16 + tableBytes + dataLen) return missing();
+        int[] offsets = new int[count + 1];
+        int prev = 0;
+        for (int i = 0; i <= count; i++) {
+            int off = readInt(raw, 16 + i * 4);
+            if (off < prev || off > dataLen) return missing();
+            offsets[i] = off;
+            prev = off;
+        }
+        if (offsets[count] != dataLen) return missing();
+        byte[] data = new byte[dataLen];
+        System.arraycopy(raw, 16 + tableBytes, data, 0, dataLen);
+        return new FormIndex(data, offsets, count, true);
+    }
+
+    private static int readInt(byte[] raw, int at) {
+        return (raw[at] & 0xff)
+                | ((raw[at + 1] & 0xff) << 8)
+                | ((raw[at + 2] & 0xff) << 16)
+                | ((raw[at + 3] & 0xff) << 24);
     }
 
     boolean containsFolded(String raw) {

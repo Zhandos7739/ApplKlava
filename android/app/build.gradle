@@ -7,22 +7,29 @@ android {
         applicationId "com.applklava.keyboard"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 7
-        versionName "7.0-ime"
+        versionCode 8
+        versionName "8.0-ime"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
-            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:forms_ru.txt:forms_en.txt'
         }
     }
     sourceSets {
         test.resources.srcDirs += 'src/main/assets'
+        test.resources.srcDirs += "$buildDir/generated/formIndexAssets"
+        main.assets.srcDirs += "$buildDir/generated/formIndexAssets"
     }
     buildTypes {
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+    testOptions {
+        unitTests.all {
+            maxHeapSize = "1536m"
         }
     }
 }
@@ -43,6 +50,32 @@ dependencies {
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
     implementation project(':capacitor-cordova-android-plugins')
+}
+
+def formIndexOut = file("$buildDir/generated/formIndexAssets")
+def formIndexScript = file("${rootProject.projectDir}/../scripts/prebuild_form_index.py")
+def formIndexSrc = file("src/main/assets")
+
+tasks.register("prebuildFormIndex") {
+    inputs.file(new File(formIndexSrc, "forms_ru.txt"))
+    inputs.file(new File(formIndexSrc, "forms_en.txt"))
+    inputs.file(formIndexScript)
+    outputs.dir(formIndexOut)
+    doLast {
+        formIndexOut.mkdirs()
+        exec {
+            commandLine "python3", formIndexScript.absolutePath,
+                    "--assets", formIndexSrc.absolutePath,
+                    "--out", formIndexOut.absolutePath
+        }
+    }
+}
+
+afterEvaluate {
+    tasks.named("preBuild").configure { dependsOn("prebuildFormIndex") }
+    tasks.matching { t ->
+        t.name.contains("UnitTest") || (t.name.startsWith("merge") && t.name.endsWith("Assets"))
+    }.configureEach { dependsOn("prebuildFormIndex") }
 }
 
 apply from: 'capacitor.build.gradle'

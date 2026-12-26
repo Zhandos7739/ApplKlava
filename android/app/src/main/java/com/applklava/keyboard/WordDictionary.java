@@ -191,12 +191,17 @@ public final class WordDictionary {
     private final Map<String, Map<Character, Float>> nextIndexRu = new HashMap<>();
     private final Map<String, Map<Character, Float>> nextIndexEn = new HashMap<>();
     private static final int NEXT_INDEX_PREFIX = 16;
+    /** Folded lexicon, sorted, so completions use a prefix range instead of a 40k scan. */
+    private final PrefixLexicon prefixRu;
+    private final PrefixLexicon prefixEn;
+    private final boolean loaded;
 
     public WordDictionary() {
         this(null);
     }
 
     public WordDictionary(Context context) {
+        loaded = true;
         ruWords = unique(concat(loadWords(context, "lexicon_ru.txt", LexiconRu.WORDS), RU_SLANG));
         enWords = unique(concat(loadWords(context, "lexicon_en.txt", LexiconEn.WORDS), EN_SLANG));
         // Full spelling lists. Do not fall back to the short frequency lexicon:
@@ -221,6 +226,8 @@ public final class WordDictionary {
         indexBigrams(EN_BIGRAMS, nextEn);
         indexTrigrams(RU_TRIGRAMS, triRu);
         indexTrigrams(EN_TRIGRAMS, triEn);
+        prefixRu = PrefixLexicon.build(ruWords, rankRu);
+        prefixEn = PrefixLexicon.build(enWords, rankEn);
         modelRu = NgramLanguageModel.load(context, "ngram_ru.json", "ru");
         modelEn = NgramLanguageModel.load(context, "ngram_en.json", "en");
         if (!modelRu.ready) {
@@ -229,6 +236,29 @@ public final class WordDictionary {
         if (!modelEn.ready) {
             logError("English n-gram model did not load; next-word hints use the built-in fallback", null);
         }
+    }
+
+    /** Empty dictionary used while the real lists load in the background. */
+    public static WordDictionary unloaded() {
+        return new WordDictionary(false);
+    }
+
+    private WordDictionary(boolean loaded) {
+        this.loaded = loaded;
+        ruWords = new String[0];
+        enWords = new String[0];
+        formsRu = FormIndex.missing();
+        formsEn = FormIndex.missing();
+        maxBoostRu = 1f;
+        maxBoostEn = 1f;
+        prefixRu = PrefixLexicon.empty();
+        prefixEn = PrefixLexicon.empty();
+        modelRu = NgramLanguageModel.missing("ru");
+        modelEn = NgramLanguageModel.missing("en");
+    }
+
+    public boolean isLoaded() {
+        return loaded;
     }
 
     public boolean languageModelReady(boolean english) {
@@ -247,7 +277,7 @@ public final class WordDictionary {
         return english ? formsEn.size : formsRu.size;
     }
 
-    public boolean contains(String word, boolean english) {
+    public synchronized boolean contains(String word, boolean english) {
         if (word == null) return false;
         // Fail closed: if the spelling list did not load, treat the token as known
         // so space and suggestions do not rewrite it.
@@ -320,7 +350,7 @@ public final class WordDictionary {
     }
 
     /** Replace the in-memory custom dictionary used by suggestions. */
-    public void setUserWords(Iterable<String> words) {
+    public synchronized void setUserWords(Iterable<String> words) {
         userRu.clear();
         userEn.clear();
         if (words == null) return;
@@ -332,7 +362,7 @@ public final class WordDictionary {
         }
     }
 
-    public boolean isUserWord(String word, boolean english) {
+    public synchronized boolean isUserWord(String word, boolean english) {
         if (word == null) return false;
         String n = UserLexicon.normalize(word);
         if (n.isEmpty()) return false;
@@ -419,7 +449,7 @@ public final class WordDictionary {
     }
 
     /** Next-letter probability given current prefix (0..1-ish, independent of lexicon size). */
-    public float nextLetterBoost(String prefix, char candidate, boolean english) {
+    public synchronized float nextLetterBoost(String prefix, char candidate, boolean english) {
         if (prefix == null) prefix = "";
         prefix = prefix.toLowerCase(Locale.ROOT);
         String foldedPrefix = fold(prefix);
@@ -510,7 +540,7 @@ public final class WordDictionary {
      * Empty prefix → next-word. Partial prefix → frequency-ranked completions.
      * Unknown token → typo correction, unless the typed token is already a word.
      */
-    public List<Suggestion> suggestDetailed(String prefix, String sentenceBefore, boolean english, int limit) {
+    public synchronized List<Suggestion> suggestDetailed(String prefix, String sentenceBefore, boolean english, int limit) {
         List<Suggestion> out = new ArrayList<>();
         if (limit <= 0) return out;
 
@@ -526,11 +556,16 @@ public final class WordDictionary {
 
         boolean exact = isExactWord(cur, english);
         List<Scored> scored = new ArrayList<>();
-        String[] words = english ? enWords : ruWords;
         Map<String, Integer> ranks = english ? rankEn : rankRu;
         List<String> context = contextHints(prev2, prev, english);
+        PrefixLexicon index = english ? prefixEn : prefixRu;
+        Set<String> candidates = new HashSet<>();
+        index.addPrefixMatches(fold(cur), ranks, context, candidates);
+        if (!exact && cur.length() >= 2) {
+            index.addTypoMatches(fold(cur), cur.length() >= 4 ? 2 : 1, candidates);
+        }
 
-        for (String w : words) {
+        for (String w : candidates) {
             if (w.equals(cur) || fold(w).equals(fold(cur))) continue;
             float score = scoreCandidate(cur, w, ranks, context, english, exact);
             if (score > 0f) scored.add(new Scored(w, score, kindFor(cur, w, exact)));
@@ -892,6 +927,229 @@ public final class WordDictionary {
             this.word = word;
             this.score = score;
             this.kind = kind;
+        }
+    }
+
+    /** Sorted folded lexicon, plus a BK-tree for bounded typo search. */
+    private static final class PrefixLexicon {
+        private static final int PREFIX_KEEP = 96;
+        final String[] words;
+        final String[] folded;
+        final BkNode bkRoot;
+
+        private PrefixLexicon(String[] words, String[] folded, BkNode bkRoot) {
+            this.words = words;
+            this.folded = folded;
+            this.bkRoot = bkRoot;
+        }
+
+        static PrefixLexicon empty() {
+            return new PrefixLexicon(new String[0], new String[0], null);
+        }
+
+        static PrefixLexicon build(String[] src, Map<String, Integer> ranks) {
+            int n = src.length;
+            Integer[] order = new Integer[n];
+            String[] foldedSrc = new String[n];
+            for (int i = 0; i < n; i++) {
+                order[i] = i;
+                foldedSrc[i] = fold(src[i]);
+            }
+            java.util.Arrays.sort(order, (a, b) -> foldedSrc[a].compareTo(foldedSrc[b]));
+            String[] words = new String[n];
+            String[] folded = new String[n];
+            BkNode root = null;
+            for (int i = 0; i < n; i++) {
+                words[i] = src[order[i]];
+                folded[i] = foldedSrc[order[i]];
+                root = bkInsert(root, words[i], folded[i]);
+            }
+            return new PrefixLexicon(words, folded, root);
+        }
+
+        void addPrefixMatches(String foldedPrefix, Map<String, Integer> ranks,
+                              List<String> context, Set<String> into) {
+            if (foldedPrefix == null || foldedPrefix.isEmpty() || words.length == 0) return;
+            int lo = lowerBound(foldedPrefix);
+            int hi = lo;
+            while (hi < folded.length && folded[hi].startsWith(foldedPrefix)) hi++;
+            int count = hi - lo;
+            if (count <= PREFIX_KEEP) {
+                for (int i = lo; i < hi; i++) into.add(words[i]);
+                return;
+            }
+            String[] best = new String[PREFIX_KEEP];
+            int[] bestRank = new int[PREFIX_KEEP];
+            int filled = 0;
+            for (int i = lo; i < hi; i++) {
+                String word = words[i];
+                if (contextContains(context, word, folded[i])) {
+                    into.add(word);
+                }
+                int rank = rankOf(word, ranks);
+                if (filled < PREFIX_KEEP) {
+                    best[filled] = word;
+                    bestRank[filled] = rank;
+                    filled++;
+                    siftUp(best, bestRank, filled - 1);
+                } else if (rank < bestRank[0]) {
+                    best[0] = word;
+                    bestRank[0] = rank;
+                    siftDown(best, bestRank, filled, 0);
+                }
+            }
+            for (int i = 0; i < filled; i++) into.add(best[i]);
+        }
+
+        void addTypoMatches(String typedFold, int maxDist, Set<String> into) {
+            if (typedFold == null || typedFold.isEmpty() || bkRoot == null) return;
+            // Adjacent swaps cost 1 in scoring but 2 in Levenshtein, so the tree
+            // search radius is wide enough to keep those candidates.
+            int radius = maxDist <= 1 ? 2 : 4;
+            bkSearch(bkRoot, typedFold, radius, maxDist, into);
+        }
+
+        private static boolean contextContains(List<String> context, String word, String foldedWord) {
+            if (context == null) return false;
+            for (String hint : context) {
+                if (word.equals(hint) || foldedWord.equals(fold(hint))) return true;
+            }
+            return false;
+        }
+
+        private static int rankOf(String word, Map<String, Integer> ranks) {
+            Integer r = ranks.get(word);
+            if (r != null) return r;
+            r = ranks.get(fold(word));
+            return r == null ? 2000 : r;
+        }
+
+        private static void siftUp(String[] best, int[] bestRank, int i) {
+            while (i > 0) {
+                int p = (i - 1) >>> 1;
+                if (bestRank[p] >= bestRank[i]) break;
+                swap(best, bestRank, i, p);
+                i = p;
+            }
+        }
+
+        private static void siftDown(String[] best, int[] bestRank, int n, int i) {
+            while (true) {
+                int l = i * 2 + 1;
+                int r = l + 1;
+                int worst = i;
+                if (l < n && bestRank[l] > bestRank[worst]) worst = l;
+                if (r < n && bestRank[r] > bestRank[worst]) worst = r;
+                if (worst == i) break;
+                swap(best, bestRank, i, worst);
+                i = worst;
+            }
+        }
+
+        private static void swap(String[] best, int[] bestRank, int i, int j) {
+            String tw = best[i];
+            best[i] = best[j];
+            best[j] = tw;
+            int tr = bestRank[i];
+            bestRank[i] = bestRank[j];
+            bestRank[j] = tr;
+        }
+
+        private static BkNode bkInsert(BkNode root, String word, String folded) {
+            if (root == null) return new BkNode(word, folded);
+            BkNode cur = root;
+            while (true) {
+                int dist = levenshtein(folded, cur.folded);
+                if (dist == 0) return root;
+                BkNode next = cur.child(dist);
+                if (next == null) {
+                    cur.setChild(dist, new BkNode(word, folded));
+                    return root;
+                }
+                cur = next;
+            }
+        }
+
+        private static void bkSearch(BkNode node, String typed, int radius, int maxDist, Set<String> into) {
+            if (node == null) return;
+            int dist = levenshtein(typed, node.folded);
+            if (dist > 0) {
+                int scored = editDistance(typed, node.folded, maxDist);
+                if (scored > 0 && scored <= maxDist) into.add(node.word);
+            }
+            int lo = Math.max(1, dist - radius);
+            int hi = dist + radius;
+            for (int d = lo; d <= hi; d++) {
+                bkSearch(node.child(d), typed, radius, maxDist, into);
+            }
+        }
+
+        /** Levenshtein distance. This metric keeps BK-tree search complete. */
+        private static int levenshtein(String a, String b) {
+            int n = a.length();
+            int m = b.length();
+            if (n == 0) return m;
+            if (m == 0) return n;
+            int[] prev = new int[m + 1];
+            int[] cur = new int[m + 1];
+            for (int j = 0; j <= m; j++) prev[j] = j;
+            for (int i = 1; i <= n; i++) {
+                cur[0] = i;
+                char ca = a.charAt(i - 1);
+                for (int j = 1; j <= m; j++) {
+                    int cost = ca == b.charAt(j - 1) ? 0 : 1;
+                    cur[j] = Math.min(Math.min(cur[j - 1] + 1, prev[j] + 1), prev[j - 1] + cost);
+                }
+                int[] tmp = prev;
+                prev = cur;
+                cur = tmp;
+            }
+            return prev[m];
+        }
+
+        private int lowerBound(String prefix) {
+            int lo = 0;
+            int hi = folded.length;
+            while (lo < hi) {
+                int mid = (lo + hi) >>> 1;
+                if (folded[mid].compareTo(prefix) < 0) lo = mid + 1;
+                else hi = mid;
+            }
+            return lo;
+        }
+
+        private static final class BkNode {
+            final String word;
+            final String folded;
+            private int[] dist;
+            private BkNode[] kids;
+            private int size;
+
+            BkNode(String word, String folded) {
+                this.word = word;
+                this.folded = folded;
+            }
+
+            BkNode child(int d) {
+                if (dist == null) return null;
+                for (int i = 0; i < size; i++) {
+                    if (dist[i] == d) return kids[i];
+                }
+                return null;
+            }
+
+            void setChild(int d, BkNode node) {
+                if (dist == null) {
+                    dist = new int[4];
+                    kids = new BkNode[4];
+                } else if (size == dist.length) {
+                    dist = java.util.Arrays.copyOf(dist, size * 2);
+                    kids = java.util.Arrays.copyOf(kids, size * 2);
+                }
+                dist[size] = d;
+                kids[size] = node;
+                size++;
+            }
         }
     }
 }
