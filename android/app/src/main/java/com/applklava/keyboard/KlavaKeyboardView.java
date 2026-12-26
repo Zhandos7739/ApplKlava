@@ -459,6 +459,14 @@ public class KlavaKeyboardView extends View {
         return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics());
     }
 
+    /** Center of a laid-out key. Used by typing tests. */
+    float[] keyCenterForTest(String label) {
+        for (Key k : keys) {
+            if (label.equals(k.label)) return new float[]{k.cx, k.cy};
+        }
+        return null;
+    }
+
     private int screenHeight() {
         WindowManager wm = (WindowManager) getContext().getSystemService(Context.WINDOW_SERVICE);
         DisplayMetrics dm = new DisplayMetrics();
