@@ -191,6 +191,13 @@ public final class WordDictionary {
     private final Map<String, Map<Character, Float>> nextIndexRu = new HashMap<>();
     private final Map<String, Map<Character, Float>> nextIndexEn = new HashMap<>();
     private static final int NEXT_INDEX_PREFIX = 16;
+    /** Folded prefix order and deletion map for the frequency lexicon. */
+    private final SuggestIndex suggestRu;
+    private final SuggestIndex suggestEn;
+    private int userWordsEpoch;
+    /** Unigram bonus per lexicon row, filled after the n-gram model loads. */
+    private float[] uniBoostRu = new float[0];
+    private float[] uniBoostEn = new float[0];
 
     public WordDictionary() {
         this(null);
@@ -199,6 +206,12 @@ public final class WordDictionary {
     public WordDictionary(Context context) {
         ruWords = unique(concat(loadWords(context, "lexicon_ru.txt", LexiconRu.WORDS), RU_SLANG));
         enWords = unique(concat(loadWords(context, "lexicon_en.txt", LexiconEn.WORDS), EN_SLANG));
+        // Build the 40k-word suggest index while the 1.5M form lists load, so
+        // startup stays gated on FormIndex rather than suggestion tables.
+        final SuggestIndex[] builtRu = new SuggestIndex[1];
+        final SuggestIndex[] builtEn = new SuggestIndex[1];
+        Thread ruIndex = startIndexBuild(ruWords, builtRu, "klava-suggest-ru");
+        Thread enIndex = startIndexBuild(enWords, builtEn, "klava-suggest-en");
         // Full spelling lists. Do not fall back to the short frequency lexicon:
         // a missing form would then be treated as a typo and rewritten.
         formsRu = FormIndex.load(context, "forms_ru.txt", 1_200_000,
@@ -210,6 +223,8 @@ public final class WordDictionary {
         if (!formsEn.ready) {
             logError("English form list is not loaded; autocorrect will leave typed words unchanged", null);
         }
+        suggestRu = finishIndexBuild(ruIndex, builtRu, ruWords);
+        suggestEn = finishIndexBuild(enIndex, builtEn, enWords);
         fillRanks(ruWords, rankRu);
         fillRanks(enWords, rankEn);
         warm();
@@ -229,6 +244,32 @@ public final class WordDictionary {
         if (!modelEn.ready) {
             logError("English n-gram model did not load; next-word hints use the built-in fallback", null);
         }
+        uniBoostRu = unigramBoosts(ruWords, modelRu);
+        uniBoostEn = unigramBoosts(enWords, modelEn);
+    }
+
+    private static Thread startIndexBuild(String[] words, SuggestIndex[] out, String name) {
+        Thread t = new Thread(() -> out[0] = SuggestIndex.build(words), name);
+        t.start();
+        return t;
+    }
+
+    private static SuggestIndex finishIndexBuild(Thread thread, SuggestIndex[] out, String[] words) {
+        try {
+            thread.join();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        return out[0] != null ? out[0] : SuggestIndex.build(words);
+    }
+
+    private static float[] unigramBoosts(String[] words, NgramLanguageModel model) {
+        float[] out = new float[words.length];
+        for (int i = 0; i < words.length; i++) {
+            int uni = model.unigramCount(words[i]);
+            if (uni > 0) out[i] = Math.min(2.4f, 0.35f * (float) Math.log1p(uni));
+        }
+        return out;
     }
 
     public boolean languageModelReady(boolean english) {
@@ -323,13 +364,21 @@ public final class WordDictionary {
     public void setUserWords(Iterable<String> words) {
         userRu.clear();
         userEn.clear();
-        if (words == null) return;
+        if (words == null) {
+            userWordsEpoch++;
+            return;
+        }
         for (String raw : words) {
             String n = UserLexicon.normalize(raw);
             if (n.isEmpty()) continue;
             if (UserLexicon.isEnglish(n)) userEn.add(n);
             else userRu.add(n);
         }
+        userWordsEpoch++;
+    }
+
+    int userWordsEpoch() {
+        return userWordsEpoch;
     }
 
     public boolean isUserWord(String word, boolean english) {
@@ -529,11 +578,25 @@ public final class WordDictionary {
         String[] words = english ? enWords : ruWords;
         Map<String, Integer> ranks = english ? rankEn : rankRu;
         List<String> context = contextHints(prev2, prev, english);
+        SuggestIndex index = english ? suggestEn : suggestRu;
+        boolean[] marked = new boolean[words.length];
+        String foldedCur = fold(cur);
+        index.markPrefix(foldedCur, marked);
+        if (!exact && cur.length() >= 2) {
+            index.markTypoCandidates(foldedCur, marked);
+        }
+        float[] uniBoost = english ? uniBoostEn : uniBoostRu;
 
-        for (String w : words) {
-            if (w.equals(cur) || fold(w).equals(fold(cur))) continue;
-            float score = scoreCandidate(cur, w, ranks, context, english, exact);
-            if (score > 0f) scored.add(new Scored(w, score, kindFor(cur, w, exact)));
+        for (int i = 0; i < words.length; i++) {
+            if (!marked[i]) continue;
+            String w = words[i];
+            String foldedWord = index.folded[i];
+            if (w.equals(cur) || foldedWord.equals(foldedCur)) continue;
+            boolean prefixHit = w.startsWith(cur) || foldedWord.startsWith(foldedCur);
+            float score = prefixHit
+                    ? scorePrefix(cur, w, i, ranks, context, uniBoost, english, foldedWord)
+                    : scoreCandidate(cur, w, ranks, context, english, exact);
+            if (score > 0f) scored.add(new Scored(w, score, prefixHit ? KIND_COMPLETE : kindFor(cur, w, exact)));
         }
         for (String w : (english ? userEn : userRu)) {
             if (w.equals(cur) || fold(w).equals(fold(cur))) continue;
@@ -642,6 +705,27 @@ public final class WordDictionary {
             if (w == null || w.isEmpty() || into.contains(w)) continue;
             into.add(w);
         }
+    }
+
+    /** Same completion score as {@link #scoreCandidate}, using precomputed folds and unigrams. */
+    private float scorePrefix(String typed, String candidate, int index, Map<String, Integer> ranks,
+                              List<String> context, float[] uniBoost, boolean english, String foldedWord) {
+        int rank = ranks.containsKey(candidate) ? ranks.get(candidate) : 2000;
+        if (isUserWord(candidate, english)) rank = 0;
+        float freq = 8f / (1f + rank / 80f);
+        float score = 8f + freq + 2f / (1f + candidate.length() - typed.length());
+        if (context != null) {
+            for (int i = 0; i < context.size(); i++) {
+                String hint = context.get(i);
+                if (candidate.equals(hint) || foldedWord.equals(fold(hint))) {
+                    score += i < 2 ? 6.5f : 4.0f;
+                    break;
+                }
+            }
+        }
+        if (uniBoost != null && index < uniBoost.length) score += uniBoost[index];
+        if (candidate.length() <= 6) score += 0.15f;
+        return score;
     }
 
     private float scoreCandidate(String typed, String candidate, Map<String, Integer> ranks,

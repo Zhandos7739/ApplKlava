@@ -117,6 +117,11 @@ public class KlavaKeyboardView extends View {
     private final List<String> suggestWords = new ArrayList<>();
     private final List<Integer> suggestKinds = new ArrayList<>();
     private WordDictionary dict;
+    private String cachedSuggestPrefix;
+    private String cachedSuggestSentence;
+    private boolean cachedSuggestEnglish;
+    private int cachedSuggestPage = -1;
+    private int cachedUserEpoch = -1;
     private final RectF systemBtn = new RectF();
     private boolean systemBtnPressed;
     /** SwiftKey-style chevron on the right edge of the suggestion row. */
@@ -552,14 +557,28 @@ public class KlavaKeyboardView extends View {
     public void refreshSuggestions() {
         String prefix = listener != null ? safe(listener.currentWordPrefix()) : "";
         String sentence = listener != null ? safe(listener.sentenceBeforeCursor()) : "";
-        suggestWords.clear();
-        suggestKinds.clear();
-        int limit = page == 0 ? 3 : 0;
-        if (limit > 0) {
-            for (WordDictionary.Suggestion s : dict.suggestDetailed(prefix, sentence, english, limit)) {
-                suggestWords.add(s.word);
-                suggestKinds.add(s.kind);
+        int epoch = dict != null ? dict.userWordsEpoch() : 0;
+        boolean sameQuery = cachedSuggestPrefix != null
+                && prefix.equals(cachedSuggestPrefix)
+                && sentence.equals(cachedSuggestSentence)
+                && english == cachedSuggestEnglish
+                && page == cachedSuggestPage
+                && epoch == cachedUserEpoch;
+        if (!sameQuery) {
+            suggestWords.clear();
+            suggestKinds.clear();
+            int limit = page == 0 ? 3 : 0;
+            if (limit > 0 && dict != null) {
+                for (WordDictionary.Suggestion s : dict.suggestDetailed(prefix, sentence, english, limit)) {
+                    suggestWords.add(s.word);
+                    suggestKinds.add(s.kind);
+                }
             }
+            cachedSuggestPrefix = prefix;
+            cachedSuggestSentence = sentence;
+            cachedSuggestEnglish = english;
+            cachedSuggestPage = page;
+            cachedUserEpoch = epoch;
         }
         layoutSuggestionHits();
         invalidate();

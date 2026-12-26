@@ -21,6 +21,8 @@ import androidx.core.view.ViewCompat;
 public class KlavaImeService extends InputMethodService implements KlavaKeyboardView.Listener {
 
     private KlavaKeyboardView keyboardView;
+    private String lastSuggestPrefix;
+    private String lastSuggestSentence;
     private final Handler replaceHandler = new Handler(Looper.getMainLooper());
     private boolean replaceRunning;
     private String replaceTarget;
@@ -64,7 +66,7 @@ public class KlavaImeService extends InputMethodService implements KlavaKeyboard
         if (keyboardView != null) {
             ViewCompat.requestApplyInsets(keyboardView);
             keyboardView.reloadPrefs();
-            keyboardView.refreshSuggestions();
+            rememberSuggestionQuery();
         }
     }
 
@@ -72,9 +74,33 @@ public class KlavaImeService extends InputMethodService implements KlavaKeyboard
     public void onUpdateSelection(int oldSelStart, int oldSelEnd, int newSelStart, int newSelEnd,
                                   int candidatesStart, int candidatesEnd) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd);
-        if (keyboardView != null) {
-            keyboardView.refreshSuggestions();
+        refreshSuggestionsIfTextChanged();
+    }
+
+    /** Skip the second suggestion pass that follows a key whose text did not change. */
+    private void refreshSuggestionsIfTextChanged() {
+        if (keyboardView == null) return;
+        String prefix = currentWordPrefix();
+        String sentence = sentenceBeforeCursor();
+        if (prefix.equals(lastSuggestPrefix == null ? "" : lastSuggestPrefix)
+                && sentence.equals(lastSuggestSentence == null ? "" : lastSuggestSentence)
+                && lastSuggestPrefix != null) {
+            return;
         }
+        lastSuggestPrefix = prefix;
+        lastSuggestSentence = sentence;
+        keyboardView.refreshSuggestions();
+    }
+
+    private void refreshSuggestionsNow() {
+        if (keyboardView == null) return;
+        rememberSuggestionQuery();
+        keyboardView.refreshSuggestions();
+    }
+
+    private void rememberSuggestionQuery() {
+        lastSuggestPrefix = currentWordPrefix();
+        lastSuggestSentence = sentenceBeforeCursor();
     }
 
     @Override
@@ -184,7 +210,7 @@ public class KlavaImeService extends InputMethodService implements KlavaKeyboard
         } finally {
             ic.endBatchEdit();
         }
-        if (keyboardView != null) keyboardView.refreshSuggestions();
+        refreshSuggestionsNow();
     }
 
     private void cancelReplace(boolean commitPending) {
@@ -234,7 +260,7 @@ public class KlavaImeService extends InputMethodService implements KlavaKeyboard
         } finally {
             ic.endBatchEdit();
         }
-        if (keyboardView != null) keyboardView.refreshSuggestions();
+        refreshSuggestionsNow();
     }
 
     @Override
@@ -261,7 +287,7 @@ public class KlavaImeService extends InputMethodService implements KlavaKeyboard
         } finally {
             ic.endBatchEdit();
         }
-        if (keyboardView != null) keyboardView.refreshSuggestions();
+        refreshSuggestionsNow();
     }
 
     /** Delete one user-visible character, including emoji surrogate pairs. */
@@ -306,7 +332,7 @@ public class KlavaImeService extends InputMethodService implements KlavaKeyboard
             } else {
                 deleteLastGrapheme(ic);
             }
-            if (keyboardView != null) keyboardView.refreshSuggestions();
+            refreshSuggestionsNow();
             return;
         }
 
@@ -323,12 +349,12 @@ public class KlavaImeService extends InputMethodService implements KlavaKeyboard
             } else {
                 ic.commitText("\n", 1);
             }
-            if (keyboardView != null) keyboardView.refreshSuggestions();
+            refreshSuggestionsNow();
             return;
         }
 
         ic.commitText(label, 1);
-        if (keyboardView != null) keyboardView.refreshSuggestions();
+        refreshSuggestionsNow();
     }
 
     @Override
