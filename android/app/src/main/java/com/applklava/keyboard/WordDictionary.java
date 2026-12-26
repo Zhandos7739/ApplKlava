@@ -184,6 +184,9 @@ public final class WordDictionary {
     /** Folded spelling forms. A hit is never rewritten into another form. */
     private final FormIndex formsRu;
     private final FormIndex formsEn;
+    /** Public-domain n-gram counts. Missing assets fall back to the hardcoded hints. */
+    private final NgramLanguageModel modelRu;
+    private final NgramLanguageModel modelEn;
     /** prefix → next letter → weight, built once so a key tap does not rescan the lexicon. */
     private final Map<String, Map<Character, Float>> nextIndexRu = new HashMap<>();
     private final Map<String, Map<Character, Float>> nextIndexEn = new HashMap<>();
@@ -218,6 +221,18 @@ public final class WordDictionary {
         indexBigrams(EN_BIGRAMS, nextEn);
         indexTrigrams(RU_TRIGRAMS, triRu);
         indexTrigrams(EN_TRIGRAMS, triEn);
+        modelRu = NgramLanguageModel.load(context, "ngram_ru.json", "ru");
+        modelEn = NgramLanguageModel.load(context, "ngram_en.json", "en");
+        if (!modelRu.ready) {
+            logError("Russian n-gram model did not load; next-word hints use the built-in fallback", null);
+        }
+        if (!modelEn.ready) {
+            logError("English n-gram model did not load; next-word hints use the built-in fallback", null);
+        }
+    }
+
+    public boolean languageModelReady(boolean english) {
+        return english ? modelEn.ready : modelRu.ready;
     }
 
     public int wordCount(boolean english) {
@@ -598,18 +613,35 @@ public final class WordDictionary {
 
     private List<String> bigramHints(String prev, boolean english) {
         if (prev == null || prev.isEmpty()) return null;
+        List<String> merged = new ArrayList<>();
         Map<String, List<String>> m = english ? nextEn : nextRu;
         List<String> hit = m.get(prev);
-        if (hit != null) return hit;
-        return m.get(fold(prev));
+        if (hit == null) hit = m.get(fold(prev));
+        // Keep the small conversational table, then add trained continuations.
+        appendHints(merged, hit);
+        NgramLanguageModel model = english ? modelEn : modelRu;
+        appendHints(merged, model.bigram(prev));
+        return merged.isEmpty() ? null : merged;
     }
 
     private List<String> trigramHints(String prev2, String prev, boolean english) {
         if (prev2 == null || prev2.isEmpty() || prev == null || prev.isEmpty()) return null;
+        List<String> merged = new ArrayList<>();
         Map<String, List<String>> m = english ? triEn : triRu;
         List<String> hit = m.get(prev2 + " " + prev);
-        if (hit != null) return hit;
-        return m.get(fold(prev2) + " " + fold(prev));
+        if (hit == null) hit = m.get(fold(prev2) + " " + fold(prev));
+        appendHints(merged, hit);
+        NgramLanguageModel model = english ? modelEn : modelRu;
+        appendHints(merged, model.trigram(prev2, prev));
+        return merged.isEmpty() ? null : merged;
+    }
+
+    private static void appendHints(List<String> into, List<String> add) {
+        if (add == null) return;
+        for (String w : add) {
+            if (w == null || w.isEmpty() || into.contains(w)) continue;
+            into.add(w);
+        }
     }
 
     private float scoreCandidate(String typed, String candidate, Map<String, Integer> ranks,
@@ -650,6 +682,12 @@ public final class WordDictionary {
                     break;
                 }
             }
+        }
+        // Model counts may raise a fitting candidate. They never replace a known form:
+        // exact tokens are kept by suggestDetailed before this score is used for ranking.
+        int uni = (english ? modelEn : modelRu).unigramCount(candidate);
+        if (uni > 0) {
+            score += Math.min(2.4f, 0.35f * (float) Math.log1p(uni));
         }
         if (candidate.length() <= 6) score += 0.15f;
         return score;

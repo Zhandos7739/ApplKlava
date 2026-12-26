@@ -1,0 +1,96 @@
+On-device n-gram models ngram_ru.json and ngram_en.json
+=====================================================
+
+These JSON files store unigram, bigram, and trigram counts for next-word
+suggestions. They were trained only from public-domain running text.
+A token was kept only when it is a known form in the keyboard spelling
+lists, or, for English, when ENABLE2K or 12dicts 2of12 also treats it as
+a word. The spelling authority of the keyboard is unchanged: forms_ru.txt
+and forms_en.txt still decide whether a finished word may be rewritten.
+
+The model assets themselves contain counts, not the source books.
+
+English running text
+--------------------
+Project Gutenberg four-book corpus, catalog status "Public domain in the USA":
+- Pride and Prejudice, Jane Austen (1775-1817), eBook #1342
+  https://www.gutenberg.org/ebooks/1342
+- Moby-Dick, Herman Melville (1819-1891), eBook #15
+  https://www.gutenberg.org/ebooks/15
+- Frankenstein, Mary Wollstonecraft Shelley (1797-1851), eBook #84
+  https://www.gutenberg.org/ebooks/84
+- The Adventures of Sherlock Holmes, Arthur Conan Doyle (1859-1930), eBook #1661
+  https://www.gutenberg.org/ebooks/1661
+
+Training file used: concatenated running text of those four books.
+The overlapping Standard Ebooks copies of the same titles were not added.
+Project Gutenberg license: https://www.gutenberg.org/policy/license.html
+Gutenberg notes that texts not restricted by U.S. copyright may be reused
+after the Project Gutenberg trademark and license are stripped. This model
+does not redistribute the books.
+
+English spelling checks used only while training, not bundled as new lists
+-------------------------------------------------------------------------
+- ENABLE2K / ENABLE, placed in the public domain.
+  README: "The word list is in plain ASCII format, unencrypted, and is
+  placed in the Public Domain for anyone to use as they see fit."
+- 12dicts American/2of12.txt, compiled by Alan Beale, released to the
+  public domain. The 2of12inf and 2+2+3 lists were not used; those depend
+  on AGID and are not a public-domain release.
+- dwyl/english-words is not cited here as public domain. Its LICENSE.md is
+  Unlicense, but the same repository README says copyright of the
+  underlying list still belongs to Infochimps. forms_en.txt was left as
+  the existing app asset.
+
+Russian running text
+--------------------
+Accepted Wikisource transcriptions. Underlying works are public domain
+because the authors died more than 70 years ago. Wikisource pages also
+carry a CC BY-SA footer for site text; a public-domain transcription stays
+public domain. Attribution:
+
+- Капитанская дочка, А. С. Пушкин (died 1837), published 1836
+  Wikisource chapter tag PD-old-70
+  https://ru.wikisource.org/wiki/Капитанская_дочка_(Пушкин)
+- Евгений Онегин, А. С. Пушкин, published 1833
+  chapter tag PD-old-70
+  https://ru.wikisource.org/wiki/Евгений_Онегин_(Пушкин)
+- Герой нашего времени, М. Ю. Лермонтов (died 1841), published 1839-1840
+  https://ru.wikisource.org/wiki/Герой_нашего_времени_(Лермонтов)
+  Wikisource source edition not cited on the downloaded page
+- Шинель, Н. В. Гоголь (died 1852), published 1842, tag PD-old-70
+  https://ru.wikisource.org/wiki/Шинель_(Гоголь)
+- Мёртвые души, том 1, Н. В. Гоголь, published 1842, work tag PD-old-70
+  https://ru.wikisource.org/wiki/Мёртвые_души_(Гоголь)
+- Белые ночи, Ф. М. Достоевский (died 1881), published 1848, tag PD-RusEmpire
+  https://ru.wikisource.org/wiki/Белые_ночи_(Достоевский)
+  Wikisource source edition not cited on the downloaded page
+- Записки из подполья, Ф. М. Достоевский, published 1864
+  https://ru.wikisource.org/wiki/Записки_из_подполья_(Достоевский)
+- Детство, Л. Н. Толстой (died 1910), published 1852
+  1935 PSS scan pages
+  https://ru.wikisource.org/wiki/Детство_(Толстой)
+
+Wikisource copyright policy:
+https://ru.wikisource.org/wiki/Викитека:Авторские_права
+
+Project Gutenberg Russian texts, catalog status "Public domain in the USA":
+- Духовные оды, Г. Р. Державин (died 1816), eBook #14741
+  https://www.gutenberg.org/ebooks/14741
+- Красавице, которая нюхала табак, А. С. Пушкин, eBook #5316
+  https://www.gutenberg.org/ebooks/5316
+- 1001 задача для умственного счета, С. А. Рачинский (died 1902),
+  1899 edition, eBook #16527
+  https://www.gutenberg.org/ebooks/16527
+  The Gutenberg file also contains a 2003 editorial note; training skipped
+  that preface and kept the problem text.
+
+Not used
+--------
+- /tmp/pd-ru/rejected/ texts
+- LibreOffice/Alexander Lebedev Hunspell ru_RU.dic and ru_RU.aff
+  (BSD-style, attribution required, not public domain). The keyboard
+  spelling authority remains danakt/russian-words forms_ru.txt (MIT).
+- FrequencyWords lists were not used as training text.
+
+If these counts are redistributed, keep this attribution note.
