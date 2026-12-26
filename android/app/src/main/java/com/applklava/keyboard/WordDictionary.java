@@ -179,8 +179,9 @@ public final class WordDictionary {
     private final String[] enWords;
     private final float maxBoostRu;
     private final float maxBoostEn;
-    private final Set<String> userRu = new HashSet<>();
-    private final Set<String> userEn = new HashSet<>();
+    private final Object userLock = new Object();
+    private Set<String> userRu = new HashSet<>();
+    private Set<String> userEn = new HashSet<>();
     /** Folded spelling forms. A hit is never rewritten into another form. */
     private final FormIndex formsRu;
     private final FormIndex formsEn;
@@ -321,14 +322,19 @@ public final class WordDictionary {
 
     /** Replace the in-memory custom dictionary used by suggestions. */
     public void setUserWords(Iterable<String> words) {
-        userRu.clear();
-        userEn.clear();
-        if (words == null) return;
-        for (String raw : words) {
-            String n = UserLexicon.normalize(raw);
-            if (n.isEmpty()) continue;
-            if (UserLexicon.isEnglish(n)) userEn.add(n);
-            else userRu.add(n);
+        Set<String> nextRu = new HashSet<>();
+        Set<String> nextEn = new HashSet<>();
+        if (words != null) {
+            for (String raw : words) {
+                String n = UserLexicon.normalize(raw);
+                if (n.isEmpty()) continue;
+                if (UserLexicon.isEnglish(n)) nextEn.add(n);
+                else nextRu.add(n);
+            }
+        }
+        synchronized (userLock) {
+            userRu = nextRu;
+            userEn = nextEn;
         }
     }
 
@@ -336,7 +342,17 @@ public final class WordDictionary {
         if (word == null) return false;
         String n = UserLexicon.normalize(word);
         if (n.isEmpty()) return false;
-        return (english ? userEn : userRu).contains(n);
+        synchronized (userLock) {
+            return (english ? userEn : userRu).contains(n);
+        }
+    }
+
+    /** Snapshot so a suggestion worker can read user words without holding the lock. */
+    private String[] userWordsSnapshot(boolean english) {
+        synchronized (userLock) {
+            Set<String> src = english ? userEn : userRu;
+            return src.toArray(new String[src.size()]);
+        }
     }
 
     private static String[] concat(String[] a, String[] b) {
@@ -440,7 +456,7 @@ public final class WordDictionary {
                 total += acc[1];
             }
         }
-        for (String w : (english ? userEn : userRu)) {
+        for (String w : userWordsSnapshot(english)) {
             float[] acc = accumulateNext(w, prefix, foldedPrefix, want, wantFold);
             hit += acc[0];
             total += acc[1];
@@ -535,7 +551,7 @@ public final class WordDictionary {
             float score = scoreCandidate(cur, w, ranks, context, english, exact);
             if (score > 0f) scored.add(new Scored(w, score, kindFor(cur, w, exact)));
         }
-        for (String w : (english ? userEn : userRu)) {
+        for (String w : userWordsSnapshot(english)) {
             if (w.equals(cur) || fold(w).equals(fold(cur))) continue;
             float score = scoreCandidate(cur, w, ranks, context, english, exact);
             if (score > 0f) scored.add(new Scored(w, score + 1.4f, kindFor(cur, w, exact)));
