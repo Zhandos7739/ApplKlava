@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>ApplKlava — превью клавиатуры</title>
+<style>
+  :root {
+    --bg: #1c1c1e;
+    --key: #3a3a3c;
+    --fn: #2c2c2e;
+    --enter: #3d4c63;
+    --text: #f2f2f7;
+    --muted: #aeaeb2;
+    --line: #3a3a3c;
+    --field: #000;
+    --phone: #000;
+  }
+  .phone.light {
+    --bg: #d1d5db;
+    --key: #ffffff;
+    --fn: #aeb4be;
+    --enter: #5b7c99;
+    --text: #1c1c1e;
+    --muted: #636366;
+    --line: #b0b4bb;
+    --field: #f2f2f7;
+    --phone: #e5e7eb;
+    border-color: #c5c9d1;
+  }
+  .phone.light .field, .phone.light .cap { background: var(--field); color: #1c1c1e; border-color: #d1d5db; }
+  .phone.light .fn, .phone.light .sys, .phone.light .slot, .phone.light .k { color: #1c1c1e; }
+  .phone.light .typed { color: #3a3a3c; }
+  .phone.light .caret { border-color: #1c1c1e; }
+  .phone.light .space, .phone.light .chev, .phone.light .lab { color: #636366; }
+  .phone.light .popup { background: #ffffff; color: #1c1c1e; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: #111;
+    color: var(--text);
+    font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding: 16px;
+  }
+  h1 { font-size: 16px; font-weight: 600; margin: 0 0 12px; color: #ddd; }
+  .board { display: flex; flex-wrap: wrap; gap: 18px; }
+  .phone {
+    width: 360px;
+    background: var(--phone);
+    border-radius: 22px;
+    overflow: hidden;
+    border: 1px solid #333;
+    position: relative;
+  }
+  .field {
+    min-height: 54px;
+    padding: 14px 14px 12px;
+    font-size: 16px;
+    background: var(--field);
+    border-bottom: 1px solid #222;
+  }
+  .caret { border-left: 1.5px solid #fff; margin-left: 1px; }
+  .typed { text-decoration: underline; text-underline-offset: 3px; color: #d1d1d6; }
+  .kb { background: var(--bg); padding: 0 5px 10px; position: relative; }
+  .sug {
+    display: flex; align-items: stretch; height: 40px;
+    border-bottom: 1px solid var(--line);
+    margin: 0 -5px 6px; padding: 5px 6px; gap: 4px;
+  }
+  .sys {
+    flex: 0 0 58px; background: var(--fn); border-radius: 8px;
+    display: grid; place-items: center; font-size: 12px;
+  }
+  .slot { flex: 1; display: grid; place-items: center; font-size: 14px; position: relative; }
+  .slot + .slot::before {
+    content: ""; position: absolute; left: 0; top: 6px; bottom: 6px;
+    width: 1px; background: var(--line);
+  }
+  .slot.correct { font-weight: 600; }
+  .chevron {
+    flex: 0 0 28px; border: 0; background: transparent; color: var(--muted);
+    font-size: 16px; line-height: 1; padding: 0;
+  }
+  .ai-panel {
+    display: none; margin: 0 -5px 6px; padding: 8px 10px 10px;
+    border-bottom: 1px solid var(--line);
+  }
+  .ai-panel.on { display: block; }
+  .ai-card {
+    background: var(--fn); border-radius: 10px; padding: 10px 12px;
+  }
+  .ai-card b { display: block; font-size: 14px; font-weight: 600; }
+  .ai-card span { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; }
+  .swap { position: relative; display: inline-block; min-width: 4ch; }
+  .swap .old, .swap .neu { transition: none; }
+  .token-mark { background: rgba(174,174,178,.28); border-radius: 3px; }
+  .row { display: flex; gap: 5px; margin: 5px 0; }
+  .row.inset { padding: 0 14px; }
+  .k {
+    flex: 1; height: 38px; background: var(--key); color: var(--text);
+    border-radius: 6px; display: grid; place-items: center; font-size: 16px;
+  }
+  .fn { background: var(--fn); font-size: 14px; color: #e5e5ea; }
+  .enter { background: var(--enter); }
+  .space {
+    flex: 4.6; color: var(--muted); font-size: 13px; position: relative;
+    overflow: hidden; user-select: none; touch-action: none;
+  }
+  .space .lab {
+    position: absolute; inset: 0; display: grid; place-items: center;
+    transition: none;
+  }
+  .space .chev {
+    position: absolute; top: 50%; transform: translateY(-50%);
+    color: #8e8e93; font-size: 12px;
+  }
+  .space .chev.l { left: 8px; }
+  .space .chev.r { right: 8px; }
+  .strip {
+    position: absolute; left: 50%; transform: translateX(-50%);
+    bottom: 60px; display: none; align-items: center; gap: 8px;
+    background: rgba(44, 44, 46, 0.92); color: #f2f2f7; border-radius: 8px;
+    padding: 4px 10px; font-size: 12px; z-index: 3; white-space: nowrap;
+    pointer-events: none;
+  }
+  .strip.on { display: flex; }
+  .strip .dim { color: #8e8e93; }
+  .keys { transition: opacity 0.18s linear, transform 0.18s linear; }
+  .keys.out { opacity: 0; }
+  .cap { font-size: 12px; color: #888; padding: 8px 12px 10px; background: var(--phone); }
+  .popup {
+    position: absolute; display: none; z-index: 4;
+    background: #2c2c2e; color: #f2f2f7; border-radius: 8px;
+    min-width: 34px; height: 40px; padding: 0 10px;
+    align-items: center; justify-content: center; font-size: 18px;
+    box-shadow: 0 4px 12px rgba(0,0,0,.35);
+  }
+  .popup.on { display: flex; }
+  .emoji-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; padding: 4px 0; }
+  .emoji-grid .k { height: 34px; font-size: 18px; }
+  .settings {
+    width: 360px; background: #071018; color: #e8f1ff; border-radius: 16px;
+    padding: 18px; border: 1px solid #274066;
+  }
+  .settings h2 { margin: 0 0 10px; font-size: 20px; }
+  .settings .muted { color: #8aa0bd; font-size: 13px; }
+  .settings .rowline { display: flex; gap: 8px; margin-top: 8px; }
+  .settings input {
+    flex: 1; background: #0f1b2d; border: 0; color: #e8f1ff;
+    padding: 10px; border-radius: 8px;
+  }
+  .settings button {
+    background: #3dd6c6; color: #041018; border: 0; border-radius: 8px; padding: 10px 12px;
+  }
+  .settings .word {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 8px 0; border-bottom: 1px solid #16253b;
+  }
+  .settings .del { background: #274066; color: #e8f1ff; }
+</style>
+</head>
+<body>
+<h1>ApplKlava — обычная раскладка</h1>
+<div class="board">
+
+  <div>
+    <div class="phone" id="ru">
+      <div class="field">как <span class="typed">де</span><span class="caret"></span></div>
+      <div class="kb">
+        <div class="sug">
+          <div class="sys">Обыч.</div>
+          <div class="slot">дела</div>
+          <div class="slot">день</div>
+          <div class="slot">дети</div>
+          <button class="chevron" type="button" aria-label="Открыть">⌄</button>
+        </div>
+        <div class="ai-panel"><div class="ai-card"><b>Морфология · ИИ</b><span>Скоро · место под исправление</span></div></div>
+        <div class="keys">
+          <div class="row"><div class="k">й</div><div class="k">ц</div><div class="k">у</div><div class="k">к</div><div class="k">е</div><div class="k">н</div><div class="k">г</div><div class="k">ш</div><div class="k">щ</div><div class="k">з</div><div class="k">х</div></div>
+          <div class="row"><div class="k">ф</div><div class="k">ы</div><div class="k">в</div><div class="k">а</div><div class="k">п</div><div class="k">р</div><div class="k">о</div><div class="k">л</div><div class="k">д</div><div class="k">ж</div><div class="k">э</div></div>
+          <div class="row"><div class="k fn">⇧</div><div class="k">я</div><div class="k">ч</div><div class="k">с</div><div class="k">м</div><div class="k">и</div><div class="k">т</div><div class="k">ь</div><div class="k">б</div><div class="k">ю</div><div class="k fn">⌫</div></div>
+        </div>
+        <div class="row"><div class="k fn">123</div><div class="k">,</div><div class="k fn">😊</div><div class="k space" data-space="ru"><span class="chev l">‹</span><span class="lab cur">Русский</span><span class="lab oth" style="opacity:0">English</span><span class="chev r">›</span></div><div class="k">.</div><div class="k fn enter">↵</div></div>
+        <div class="strip"><span>‹</span><span class="a">Русский</span><span class="b dim">English</span><span>›</span></div>
+        <div class="popup" id="hold-pop">ё</div>
+      </div>
+      <div class="cap">RU · свайп по пробелу меняет язык</div>
+    </div>
+  </div>
+
+  <div>
+    <div class="phone" id="en">
+      <div class="field">how a<span class="caret"></span></div>
+      <div class="kb">
+        <div class="sug">
+          <div class="sys">Обыч.</div>
+          <div class="slot">are</div>
+          <div class="slot">about</div>
+          <div class="slot">and</div>
+          <button class="chevron" type="button" aria-label="Open">⌄</button>
+        </div>
+        <div class="ai-panel"><div class="ai-card"><b>Морфология · ИИ</b><span>Скоро · место под исправление</span></div></div>
+        <div class="keys">
+          <div class="row"><div class="k">q</div><div class="k">w</div><div class="k">e</div><div class="k">r</div><div class="k">t</div><div class="k">y</div><div class="k">u</div><div class="k">i</div><div class="k">o</div><div class="k">p</div></div>
+          <div class="row inset"><div class="k">a</div><div class="k">s</div><div class="k">d</div><div class="k">f</div><div class="k">g</div><div class="k">h</div><div class="k">j</div><div class="k">k</div><div class="k">l</div></div>
+          <div class="row"><div class="k fn">⇧</div><div class="k">z</div><div class="k">x</div><div class="k">c</div><div class="k">v</div><div class="k">b</div><div class="k">n</div><div class="k">m</div><div class="k fn">⌫</div></div>
+        </div>
+        <div class="row"><div class="k fn">123</div><div class="k">,</div><div class="k fn">😊</div><div class="k space" data-space="en"><span class="chev l">‹</span><span class="lab cur">English</span><span class="lab oth" style="opacity:0">Русский</span><span class="chev r">›</span></div><div class="k">.</div><div class="k fn enter">↵</div></div>
+        <div class="strip"><span>‹</span><span class="a">English</span><span class="b dim">Русский</span><span>›</span></div>
+      </div>
+      <div class="cap">EN · QWERTY</div>
+    </div>
+  </div>
+
+  <div>
+    <div class="phone" id="num">
+      <div class="field">заказ 2<span class="caret"></span></div>
+      <div class="kb">
+        <div class="sug"><div class="sys">Обыч.</div></div>
+        <div class="row"><div class="k">1</div><div class="k">2</div><div class="k">3</div><div class="k">4</div><div class="k">5</div><div class="k">6</div><div class="k">7</div><div class="k">8</div><div class="k">9</div><div class="k">0</div></div>
+        <div class="row"><div class="k">-</div><div class="k">—</div><div class="k">/</div><div class="k">:</div><div class="k">;</div><div class="k">(</div><div class="k">)</div><div class="k">$</div><div class="k">&amp;</div><div class="k">@</div><div class="k">"</div></div>
+        <div class="row"><div class="k fn">#+=</div><div class="k">.</div><div class="k">,</div><div class="k">?</div><div class="k">!</div><div class="k">'</div><div class="k">#</div><div class="k">%</div><div class="k">*</div><div class="k fn">⌫</div></div>
+        <div class="row"><div class="k fn">ABC</div><div class="k">+</div><div class="k space"><span class="chev l">‹</span><span class="lab cur">Русский</span><span class="chev r">›</span></div><div class="k">=</div><div class="k fn enter">↵</div></div>
+      </div>
+      <div class="cap">123 · цифры и символы</div>
+    </div>
+  </div>
+
+  <div>
+    <div class="phone" id="dash">
+      <div class="field">текст <span class="caret"></span></div>
+      <div class="kb">
+        <div class="sug"><div class="sys">Обыч.</div></div>
+        <div class="row"><div class="k">1</div><div class="k">2</div><div class="k">3</div><div class="k">4</div><div class="k">5</div><div class="k">6</div><div class="k">7</div><div class="k">8</div><div class="k">9</div><div class="k">0</div></div>
+        <div class="row"><div class="k">-</div><div class="k">—</div><div class="k">/</div><div class="k">:</div><div class="k">;</div><div class="k">(</div><div class="k">)</div><div class="k">$</div><div class="k">&amp;</div><div class="k">@</div><div class="k">"</div></div>
+        <div class="row"><div class="k fn">#+=</div><div class="k">.</div><div class="k">,</div><div class="k">?</div><div class="k">!</div><div class="k">'</div><div class="k">#</div><div class="k">%</div><div class="k">*</div><div class="k fn">⌫</div></div>
+        <div class="row"><div class="k fn">ABC</div><div class="k">😊</div><div class="k space"><span class="chev l">‹</span><span class="lab cur">Русский</span><span class="chev r">›</span></div><div class="k">=</div><div class="k fn enter">↵</div></div>
+        <div class="popup on" id="dash-pop"><span style="padding:0 8px;background:#636366;border-radius:6px">—</span><span style="padding:0 8px;color:#aeaeb2">–</span></div>
+      </div>
+      <div class="cap">долгое нажатие · - → —</div>
+    </div>
+  </div>
+
+  <div>
+    <div class="phone" id="fix">
+      <div class="field">ну <span class="typed" id="fix-token">привт</span><span class="caret"></span></div>
+      <div class="kb">
+        <div class="sug">
+          <div class="sys" style="background:#636366">Фикс.</div>
+          <div class="slot correct" data-replace="привет">привет</div>
+          <div class="slot">приветствую</div>
+          <div class="slot">прийти</div>
+          <button class="chevron" type="button" aria-label="Открыть">⌄</button>
+        </div>
+        <div class="ai-panel"><div class="ai-card"><b>Морфология · ИИ</b><span>Скоро · место под исправление</span></div></div>
+        <div class="row"><div class="k">й</div><div class="k">ц</div><div class="k">у</div><div class="k">к</div><div class="k">е</div><div class="k">н</div><div class="k">г</div><div class="k">ш</div><div class="k">щ</div><div class="k">з</div><div class="k">х</div></div>
+        <div class="row"><div class="k">ф</div><div class="k">ы</div><div class="k">в</div><div class="k">а</div><div class="k">п</div><div class="k">р</div><div class="k">о</div><div class="k">л</div><div class="k">д</div><div class="k">ж</div><div class="k">э</div></div>
+        <div class="row"><div class="k fn">⇧</div><div class="k">я</div><div class="k">ч</div><div class="k">с</div><div class="k">м</div><div class="k">и</div><div class="k">т</div><div class="k">ь</div><div class="k">б</div><div class="k">ю</div><div class="k fn">⌫</div></div>
+        <div class="row"><div class="k fn">123</div><div class="k">,</div><div class="k fn">😊</div><div class="k space"><span class="chev l">‹</span><span class="lab cur">Русский</span><span class="chev r">›</span></div><div class="k">.</div><div class="k fn enter">↵</div></div>
+      </div>
+      <div class="cap">исправление опечатки · Фикс.</div>
+    </div>
+  </div>
+
+  <div>
+    <div class="phone" id="hold">
+      <div class="field">вс<span class="caret"></span></div>
+      <div class="kb">
+        <div class="sug">
+          <div class="sys">Обыч.</div>
+          <div class="slot">всё</div>
+          <div class="slot">все</div>
+          <div class="slot">всегда</div>
+          <button class="chevron" type="button" aria-label="Открыть">⌄</button>
+        </div>
+        <div class="ai-panel"><div class="ai-card"><b>Морфология · ИИ</b><span>Скоро · место под исправление</span></div></div>
+        <div class="keys">
+          <div class="row"><div class="k">й</div><div class="k">ц</div><div class="k">у</div><div class="k">к</div><div class="k">е</div><div class="k">н</div><div class="k">г</div><div class="k">ш</div><div class="k">щ</div><div class="k">з</div><div class="k">х</div></div>
+          <div class="row"><div class="k">ф</div><div class="k">ы</div><div class="k">в</div><div class="k">а</div><div class="k">п</div><div class="k">р</div><div class="k">о</div><div class="k">л</div><div class="k">д</div><div class="k">ж</div><div class="k">э</div></div>
+          <div class="row"><div class="k fn">⇧</div><div class="k">я</div><div class="k">ч</div><div class="k">с</div><div class="k">м</div><div class="k">и</div><div class="k">т</div><div class="k">ь</div><div class="k">б</div><div class="k">ю</div><div class="k fn">⌫</div></div>
+        </div>
+        <div class="row"><div class="k fn">123</div><div class="k">,</div><div class="k fn">😊</div><div class="k space"><span class="chev l">‹</span><span class="lab cur">Русский</span><span class="chev r">›</span></div><div class="k">.</div><div class="k fn enter">↵</div></div>
+        <div class="popup on" style="left:148px; top:78px">ё</div>
+      </div>
+      <div class="cap">долгое нажатие · е → ё</div>
+    </div>
+  </div>
+
+  <div>
+    <div class="phone" id="emoji">
+      <div class="field">привет <span class="caret"></span></div>
+      <div class="kb">
+        <div class="sug"><div class="sys">Обыч.</div></div>
+        <div class="emoji-grid">
+          <div class="k">😀</div><div class="k">😃</div><div class="k">😄</div><div class="k">😁</div><div class="k">😆</div><div class="k">😅</div><div class="k">😂</div><div class="k">🤣</div>
+          <div class="k">😊</div><div class="k">😇</div><div class="k">🙂</div><div class="k">😉</div><div class="k">😍</div><div class="k">🥰</div><div class="k">😘</div><div class="k">😋</div>
+          <div class="k">😜</div><div class="k">😎</div><div class="k">🤩</div><div class="k">🥳</div><div class="k">😏</div><div class="k">😢</div><div class="k">😭</div><div class="k">😡</div>
+          <div class="k">👍</div><div class="k">👎</div><div class="k">👏</div><div class="k">🙏</div><div class="k">💪</div><div class="k">❤</div><div class="k">🔥</div><div class="k">✨</div>
+        </div>
+        <div class="row"><div class="k fn">ABC</div><div class="k">🎉</div><div class="k space"><span class="lab cur">Русский</span></div><div class="k">💯</div><div class="k fn">⌫</div></div>
+      </div>
+      <div class="cap">эмодзи · ABC возвращает буквы</div>
+    </div>
+  </div>
+
+  <div>
+    <div class="phone light" id="light">
+      <div class="field">как <span class="typed">де</span><span class="caret"></span></div>
+      <div class="kb">
+        <div class="sug">
+          <div class="sys">Обыч.</div>
+          <div class="slot">дела</div>
+          <div class="slot">день</div>
+          <div class="slot">дети</div>
+          <button class="chevron" type="button" aria-label="Открыть">⌄</button>
+        </div>
+        <div class="ai-panel"><div class="ai-card"><b>Морфология · ИИ</b><span>Скоро · место под исправление</span></div></div>
+        <div class="keys">
+          <div class="row"><div class="k">й</div><div class="k">ц</div><div class="k">у</div><div class="k">к</div><div class="k">е</div><div class="k">н</div><div class="k">г</div><div class="k">ш</div><div class="k">щ</div><div class="k">з</div><div class="k">х</div></div>
+          <div class="row"><div class="k">ф</div><div class="k">ы</div><div class="k">в</div><div class="k">а</div><div class="k">п</div><div class="k">р</div><div class="k">о</div><div class="k">л</div><div class="k">д</div><div class="k">ж</div><div class="k">э</div></div>
+          <div class="row"><div class="k fn">⇧</div><div class="k">я</div><div class="k">ч</div><div class="k">с</div><div class="k">м</div><div class="k">и</div><div class="k">т</div><div class="k">ь</div><div class="k">б</div><div class="k">ю</div><div class="k fn">⌫</div></div>
+        </div>
+        <div class="row"><div class="k fn">123</div><div class="k">,</div><div class="k fn">😊</div><div class="k space"><span class="chev l">‹</span><span class="lab cur">Русский</span><span class="chev r">›</span></div><div class="k">.</div><div class="k fn enter">↵</div></div>
+      </div>
+      <div class="cap">светлая тема</div>
+    </div>
+  </div>
+
+  <div>
+    <div class="settings" id="settings">
+      <h2>ApplKlava</h2>
+      <div class="muted">Свой словарь · вибрация · тема</div>
+      <p style="margin:14px 0 6px">☑ Вибрация при нажатии</p>
+      <p>Тема: Тёмная · <b>Светлая</b></p>
+      <div class="muted" style="margin-top:12px">Свой словарь</div>
+      <div class="rowline"><input value="апплклава" readonly /><button>Добавить</button></div>
+      <div class="word"><span>апплклава</span><button class="del">Удалить</button></div>
+      <div class="word"><span>nanoboard</span><button class="del">Удалить</button></div>
+      <div class="cap" style="background:transparent;padding-left:0">настройки · слово добавлено вручную</div>
+    </div>
+  </div>
+
+</div>
+<script>
+  const params = new URLSearchParams(location.search);
+  const view = params.get("view");
+  const frame = params.get("frame");
+
+  const RU_KEYS = '<div class="row"><div class="k">й</div><div class="k">ц</div><div class="k">у</div><div class="k">к</div><div class="k">е</div><div class="k">н</div><div class="k">г</div><div class="k">ш</div><div class="k">щ</div><div class="k">з</div><div class="k">х</div></div><div class="row"><div class="k">ф</div><div class="k">ы</div><div class="k">в</div><div class="k">а</div><div class="k">п</div><div class="k">р</div><div class="k">о</div><div class="k">л</div><div class="k">д</div><div class="k">ж</div><div class="k">э</div></div><div class="row"><div class="k fn">⇧</div><div class="k">я</div><div class="k">ч</div><div class="k">с</div><div class="k">м</div><div class="k">и</div><div class="k">т</div><div class="k">ь</div><div class="k">б</div><div class="k">ю</div><div class="k fn">⌫</div></div>';
+  const EN_KEYS = '<div class="row"><div class="k">q</div><div class="k">w</div><div class="k">e</div><div class="k">r</div><div class="k">t</div><div class="k">y</div><div class="k">u</div><div class="k">i</div><div class="k">o</div><div class="k">p</div></div><div class="row inset"><div class="k">a</div><div class="k">s</div><div class="k">d</div><div class="k">f</div><div class="k">g</div><div class="k">h</div><div class="k">j</div><div class="k">k</div><div class="k">l</div></div><div class="row"><div class="k fn">⇧</div><div class="k">z</div><div class="k">x</div><div class="k">c</div><div class="k">v</div><div class="k">b</div><div class="k">n</div><div class="k">m</div><div class="k fn">⌫</div></div>';
+
+  function setLang(phone, lang) {
+    const space = phone.querySelector(".space");
+    const keys = phone.querySelector(".keys");
+    const cur = space && space.querySelector(".cur");
+    const oth = space && space.querySelector(".oth");
+    const slots = phone.querySelectorAll(".slot");
+    if (!space || !cur || !oth) return;
+    const en = lang === "en";
+    space.dataset.space = en ? "en" : "ru";
+    cur.textContent = en ? "English" : "Русский";
+    oth.textContent = en ? "Русский" : "English";
+    oth.style.opacity = "0";
+    cur.style.transform = "";
+    oth.style.transform = "";
+    if (keys) keys.innerHTML = en ? EN_KEYS : RU_KEYS;
+    if (slots.length >= 3) {
+      slots[0].textContent = en ? "are" : "дела";
+      slots[1].textContent = en ? "about" : "день";
+      slots[2].textContent = en ? "and" : "дети";
+    }
+    const cap = phone.querySelector(".cap");
+    if (cap && !params.get("frame")) {
+      cap.textContent = en ? "EN · QWERTY" : "RU · свайп по пробелу меняет язык";
+    }
+  }
+
+  function applyFrame(phone, kind) {
+    const space = phone.querySelector(".space");
+    const strip = phone.querySelector(".strip");
+    const cur = space && space.querySelector(".cur");
+    const oth = space && space.querySelector(".oth");
+    if (!space || !strip || !cur || !oth) return;
+    if (kind === "mid-ru") {
+      cur.style.transform = "translateX(-46px)";
+      oth.style.opacity = "1";
+      oth.style.transform = "translateX(42px)";
+      strip.classList.add("on");
+      strip.querySelector(".a").textContent = "Русский";
+      strip.querySelector(".b").textContent = "English";
+      strip.querySelector(".a").classList.add("dim");
+      strip.querySelector(".b").classList.remove("dim");
+    } else if (kind === "mid-en") {
+      cur.style.transform = "translateX(46px)";
+      oth.style.opacity = "1";
+      oth.style.transform = "translateX(-42px)";
+      strip.classList.add("on");
+      strip.querySelector(".a").textContent = "English";
+      strip.querySelector(".b").textContent = "Русский";
+      strip.querySelector(".a").classList.add("dim");
+      strip.querySelector(".b").classList.remove("dim");
+    } else if (kind === "after-en") {
+      setLang(phone, "en");
+      strip.classList.remove("on");
+      phone.querySelector(".cap").textContent = "после свайпа · English";
+    } else if (kind === "after-ru") {
+      setLang(phone, "ru");
+      strip.classList.remove("on");
+      phone.querySelector(".cap").textContent = "после свайпа · Русский";
+    }
+  }
+
+  if (view) {
+    const showId = view === "ai" ? "fix" : view;
+    document.querySelectorAll(".phone, .settings").forEach((p) => {
+      const wrap = p.parentElement;
+      wrap.style.display = p.id === showId ? "" : "none";
+    });
+    document.body.style.padding = "8px";
+    document.querySelector("h1").style.display = "none";
+    const phone = document.getElementById(view);
+    if (phone && frame) applyFrame(phone, frame);
+    if (params.get("theme") === "light") {
+      document.querySelectorAll(".phone").forEach((p) => p.classList.add("light"));
+    }
+    const dashPhone = document.getElementById("dash");
+    if (dashPhone && (!view || view === "dash")) {
+      const minus = [...dashPhone.querySelectorAll(".k")].find((k) => k.textContent === "-");
+      const pop = dashPhone.querySelector(".popup");
+      if (minus && pop) {
+        const kb = dashPhone.querySelector(".kb").getBoundingClientRect();
+        const r = minus.getBoundingClientRect();
+        pop.style.left = Math.max(6, r.left - kb.left) + "px";
+        // 123 page has an empty suggestion strip: keep the popup there so keys stay readable.
+        pop.style.top = "4px";
+        pop.style.minWidth = "72px";
+        pop.style.zIndex = "5";
+      }
+    }
+    const holdPhone = document.getElementById("hold");
+    if (holdPhone && (!view || view === "hold")) {
+      const eKey = [...holdPhone.querySelectorAll(".k")].find((k) => k.textContent === "е");
+      const pop = holdPhone.querySelector(".popup");
+      if (eKey && pop) {
+        const kb = holdPhone.querySelector(".kb").getBoundingClientRect();
+        const r = eKey.getBoundingClientRect();
+        pop.style.left = (r.left - kb.left + r.width / 2 - 17) + "px";
+        pop.style.top = (r.top - kb.top - 42) + "px";
+        pop.style.zIndex = "5";
+      }
+    }
+  }
+
+  function closePanel(phone) {
+    const panel = phone.querySelector(".ai-panel");
+    const chev = phone.querySelector(".chevron");
+    if (panel) panel.classList.remove("on");
+    if (chev) chev.textContent = "⌄";
+  }
+
+  function playReplace(phone, next) {
+    const token = phone.querySelector(".typed");
+    const field = phone.querySelector(".field");
+    if (!token || !next) return;
+    const prev = token.textContent;
+    token.classList.add("token-mark");
+    const start = performance.now();
+    const dur = 190;
+    function frame(now) {
+      const t = Math.min(1, (now - start) / dur);
+      if (t < 0.5) {
+        const a = 1 - t * 1.7;
+        token.style.opacity = String(Math.max(0.15, a));
+        token.style.transform = "translateX(" + (-4 * t) + "px)";
+        token.textContent = prev;
+      } else {
+        const a = (t - 0.5) * 2;
+        token.style.opacity = String(a);
+        token.style.transform = "translateX(" + (4 * (1 - t)) + "px)";
+        token.textContent = next;
+      }
+      if (t < 1) requestAnimationFrame(frame);
+      else {
+        token.style.opacity = "";
+        token.style.transform = "";
+        token.classList.remove("token-mark", "typed");
+        token.textContent = next + " ";
+        if (field) field.dataset.done = "1";
+        closePanel(phone);
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+
+  document.querySelectorAll(".phone").forEach((phone) => {
+    const chev = phone.querySelector(".chevron");
+    const panel = phone.querySelector(".ai-panel");
+    if (chev && panel) {
+      chev.addEventListener("click", () => {
+        const open = !panel.classList.contains("on");
+        panel.classList.toggle("on", open);
+        chev.textContent = open ? "⌃" : "⌄";
+      });
+    }
+    phone.querySelectorAll(".slot").forEach((slot) => {
+      slot.addEventListener("click", () => {
+        const next = slot.dataset.replace || (slot.classList.contains("correct") ? slot.textContent : "");
+        if (next && phone.querySelector(".typed")) playReplace(phone, next.trim());
+        else closePanel(phone);
+      });
+    });
+    const card = phone.querySelector(".ai-card");
+    if (card) {
+      card.addEventListener("click", () => {
+        const fix = phone.querySelector(".slot.correct");
+        if (fix && phone.querySelector(".typed")) playReplace(phone, fix.textContent.trim());
+      });
+    }
+  });
+
+  if (view === "ai") {
+    const phone = document.getElementById("fix");
+    if (phone) {
+      phone.querySelector(".ai-panel").classList.add("on");
+      phone.querySelector(".chevron").textContent = "⌃";
+    }
+  }
+  if (params.get("anim") === "mid") {
+    const phone = document.getElementById("fix");
+    const token = phone && phone.querySelector(".typed");
+    if (token) {
+      token.classList.add("token-mark");
+      token.style.opacity = "0.45";
+      token.style.transform = "translateX(-3px)";
+    }
+  }
+  if (params.get("anim") === "play") {
+    const phone = document.getElementById("fix");
+    if (phone) setTimeout(() => playReplace(phone, "привет"), 280);
+  }
+
+  document.querySelectorAll(".space[data-space]").forEach((space) => {
+    let downX = 0, dragging = false;
+    const phone = space.closest(".phone");
+    const cur = space.querySelector(".cur");
+    const oth = space.querySelector(".oth");
+    const strip = phone.querySelector(".strip");
+    space.addEventListener("pointerdown", (e) => {
+      dragging = true;
+      downX = e.clientX;
+      space.setPointerCapture(e.pointerId);
+    });
+    space.addEventListener("pointermove", (e) => {
+      if (!dragging) return;
+      const dx = e.clientX - downX;
+      cur.style.transform = "translateX(" + dx + "px)";
+      oth.style.opacity = Math.min(1, Math.abs(dx) / 36);
+      oth.style.transform = "translateX(" + (dx + (dx < 0 ? 90 : -90)) + "px)";
+      if (Math.abs(dx) > 8) strip.classList.add("on");
+    });
+    space.addEventListener("pointerup", (e) => {
+      if (!dragging) return;
+      dragging = false;
+      const dx = e.clientX - downX;
+      cur.style.transform = "";
+      oth.style.opacity = "0";
+      oth.style.transform = "";
+      if (Math.abs(dx) > 36) {
+        const keys = phone.querySelector(".keys");
+        const toEn = space.dataset.space === "ru";
+        if (keys) {
+          keys.style.opacity = "0";
+          keys.style.transform = "translateX(" + (dx < 0 ? "-12px" : "12px") + ")";
+          setTimeout(() => {
+            setLang(phone, toEn ? "en" : "ru");
+            keys.style.opacity = "1";
+            keys.style.transform = "";
+          }, 160);
+        } else {
+          setLang(phone, toEn ? "en" : "ru");
+        }
+        strip.querySelector(".a").textContent = toEn ? "Русский" : "English";
+        strip.querySelector(".b").textContent = toEn ? "English" : "Русский";
+        strip.querySelector(".a").classList.add("dim");
+        strip.querySelector(".b").classList.remove("dim");
+        setTimeout(() => strip.classList.remove("on"), 520);
+      } else {
+        strip.classList.remove("on");
+      }
+    });
+  });
+</script>
+</body>
+</html>

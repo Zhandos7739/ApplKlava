@@ -1,0 +1,31 @@
+Public-domain Pushkin texts used by PushkinPoemRewriteTest.
+Wording, ё/е, punctuation, and hyphens are kept as published on the cited Wikisource pages.
+
+Я вас любил: любовь ещё, быть может…
+https://ru.wikisource.org/wiki/Я_вас_любил:_любовь_ещё,_быть_может_(Пушкин)
+Source edition: ФЭБ (1948)
+
+Я помню чудное мгновенье… (К ***<Керн>)
+https://ru.wikisource.org/wiki/К_***_Керн_(Пушкин)
+Source edition: Пушкин А. С. Собрание сочинений: В 16 т. — М.: Художественная литература, 1947. — Т. 2. С. 406—407
+
+Зимнее утро
+https://ru.wikisource.org/wiki/Зимнее_утро_(Пушкин)
+Source edition: ФЭБ (1948)
+
+У лукоморья дуб зелёный… (prologue of Руслан и Людмила)
+https://ru.wikisource.org/wiki/Руслан_и_Людмила_(Пушкин)
+Source edition: Полное собрание сочинений: в 10 т. — Л.: Наука, 1977. — Т. 4. С. 7—80
+Prologue runs from «У лукоморья дуб зелёный» through «Преданья старины глубокой.»
+
+Пророк
+https://ru.wikisource.org/wiki/Пророк_(Пушкин)
+Source edition: А.С.Пушкин. Собрание сочинений в 10 т. М., 1956—1962
+
+Я памятник себе воздвиг нерукотворный
+https://ru.wikisource.org/wiki/Я_памятник_себе_воздвиг_нерукотворный_(Пушкин)
+Source edition: ПСС 1937—1959 (1948), as printed first on that page
+
+Узник
+https://ru.wikisource.org/wiki/Узник_(Пушкин)
+Source edition: Wikisource text of the 1822 poem
